@@ -69,6 +69,7 @@ h3 { font-size: 18px; }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .panel { background: var(--color-surface); padding: var(--pad); border-radius: 20px; }
 .ico { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.ico svg { display: block; }
 .ico:hover, .secondary:hover { background: var(--color-surface-raised); }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 550; padding: 10px 18px; border-radius: 10px; white-space: nowrap; }
 .primary { background: var(--color-accent); color: var(--color-accent-ink); }

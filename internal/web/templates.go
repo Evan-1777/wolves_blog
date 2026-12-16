@@ -7,7 +7,9 @@ import (
 	"github.com/evan-1777/wolves_blog/internal/portal"
 )
 
-const brandMarkSVG = `<svg width="37" height="32" viewBox="0 0 43 34" fill="currentColor" aria-hidden="true"><path d="M1 5 9 3l5 17L21 2l6 1 3 17L38 2l5 3-13 26h-6l-3-16-6 16-6 1z"/></svg>`
+const brandPath = "M1 5 9 3l5 17L21 2l6 1 3 17L38 2l5 3-13 26h-6l-3-16-6 16-6 1z"
+const faviconLink = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 34'%3E%3Cpath fill='%23cd6944' d='` + brandPath + `'/%3E%3C/svg%3E">`
+const brandMarkSVG = `<svg width="37" height="32" viewBox="0 0 43 34" fill="currentColor" aria-hidden="true"><path d="` + brandPath + `"/></svg>`
 
 const themeInitScript = `<script>(function(){try{var s=localStorage.getItem("wolves.theme");var d=s?s==="dark":window.matchMedia("(prefers-color-scheme: dark)").matches;if(d){document.documentElement.classList.add("dark");document.documentElement.style.colorScheme="dark";}}catch(_){}})();</script>`
 
@@ -54,7 +56,7 @@ var (
 <title>{{.Title}}</title>
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .FeedURL}}<link rel="alternate" type="application/rss+xml" title="{{.Settings.SiteTitle}}" href="{{.FeedURL}}">{{end}}
-` + themeInitScript + `
+` + faviconLink + themeInitScript + `
 <link rel="stylesheet" href="/assets/public/public.css">
 </head>
 <body>
@@ -95,7 +97,7 @@ var (
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Settings.MaintenanceTitle}} - {{.Settings.SiteTitle}}</title>
-` + themeInitScript + `
+` + faviconLink + themeInitScript + `
 <link rel="stylesheet" href="/assets/public/public.css">
 </head>
 <body>
@@ -115,7 +117,7 @@ var (
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>站长登录 - {{.Title}}</title>
-` + themeInitScript + `
+` + faviconLink + themeInitScript + `
 <link rel="stylesheet" href="/assets/public/public.css">
 </head>
 <body>
@@ -148,7 +150,7 @@ var (
 <title>工作台 - {{.SiteTitle}}</title>
 <meta name="csrf-token" content="{{.CSRFToken}}">
 <meta name="admin-base" content="{{.LoginPath}}">
-` + themeInitScript + `
+` + faviconLink + themeInitScript + `
 {{range .EntryCSS}}<link rel="stylesheet" href="{{$.LoginPath}}/{{.}}">
 {{end}}
 </head>
