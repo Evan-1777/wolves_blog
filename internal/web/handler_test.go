@@ -208,6 +208,8 @@ func TestMaintenanceHiddenRoutesAndAdminIsolation(t *testing.T) {
 		MaintenanceTitle:   "维护中",
 		MaintenanceNote:    "稍后恢复",
 		MaintenanceContact: "javascript:alert(1)",
+		CodeWrap:           true,
+		PageScale:          100,
 	})
 	badSetReq := httptest.NewRequest(http.MethodPut, cfg.LoginPath+"/api/settings", bytes.NewReader(badBody))
 	badSetReq.AddCookie(sessionCookie)
@@ -227,6 +229,8 @@ func TestMaintenanceHiddenRoutesAndAdminIsolation(t *testing.T) {
 		MaintenanceTitle:   "维护中",
 		MaintenanceNote:    "站点整理中，预计周末恢复",
 		MaintenanceContact: "mailto:evan@example.com",
+		CodeWrap:           true,
+		PageScale:          100,
 	})
 	goodSetReq := httptest.NewRequest(http.MethodPut, cfg.LoginPath+"/api/settings", bytes.NewReader(goodBody))
 	goodSetReq.AddCookie(sessionCookie)

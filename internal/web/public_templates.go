@@ -35,6 +35,7 @@ type postDetailViewData struct {
 	Post       posts.Post
 	DateLabel  string
 	HTML       template.HTML
+	Artwork    template.HTML
 	TOC        []content.TOCItem
 	TrackViews bool
 }
@@ -60,9 +61,12 @@ var (
     {{range .Posts}}
     <a class="articleRow" href="/posts/{{.Slug}}">
       {{if .CoverURL}}<img src="{{.CoverURL}}" alt="{{.Title}}" loading="lazy">{{end}}
-      <div style="min-width:0;flex:1">
-        <h3>{{.Title}}</h3>
-        {{if .AutoSummary}}<p style="margin:0 0 8px;color:var(--color-ink-muted);font-size:15px">{{.AutoSummary}}</p>{{end}}
+      <div class="entry-main">
+        <div class="entry-title">
+          <h3>{{.Title}}</h3>
+          {{if ne .Visibility "public"}}<span class="badge private">私密</span>{{end}}
+        </div>
+        {{if .AutoSummary}}<p class="entry-summary">{{.AutoSummary}}</p>{{end}}
         <div class="meta">
           <time>{{.DateLabel}}</time>
           {{if .CategoryName}}<i></i><span>{{.CategoryName}}</span>{{end}}
@@ -116,11 +120,14 @@ var (
   </form>
 </section>`))
 
-	postDetailTmpl = template.Must(template.New("postDetail").Parse(`<div class="wrap {{if .TOC}}reading{{else}}page{{end}}">
+	postDetailTmpl = template.Must(template.New("postDetail").Parse(`<div class="wrap {{if .TOC}}reading{{else}}page article-page{{end}}">
   {{if .TOC}}
   <aside class="rail" aria-label="文章目录">
-    <div class="inline"><strong>目录</strong></div>
-    <button type="button" class="secondary mobile" data-toc-toggle aria-expanded="false">目录</button>
+    <strong class="wide">文章目录</strong>
+    <button type="button" class="secondary mobile" data-toc-toggle aria-expanded="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      目录
+    </button>
     <nav data-toc-nav>
       {{range .TOC}}
       <a href="#{{.ID}}" data-toc-id="{{.ID}}" {{if eq .Level 3}}style="padding-left:14px"{{end}}>{{.Text}}</a>
@@ -129,13 +136,18 @@ var (
   </aside>
   {{end}}
   <article {{if .TrackViews}}data-post-view-id="{{.Post.ID}}"{{end}}>
-    {{if ne .Post.Visibility "public"}}<p><span class="badge">{{.Post.Visibility}}</span></p>{{end}}
-    <h1>{{.Post.Title}}</h1>
-    <div class="meta">
-      <time>{{.DateLabel}}</time>
-      {{if .Post.CategoryName}}<i></i><a href="/categories/{{.Post.CategorySlug}}">{{.Post.CategoryName}}</a>{{end}}
-      <i></i><span data-view-count>{{.Post.ViewCount}}</span> 阅读
-    </div>
+    {{if ne .Post.Visibility "public"}}<p class="badge-row"><span class="badge private">{{if eq .Post.Visibility "private"}}私密{{else if eq .Post.Visibility "draft"}}草稿{{else if eq .Post.Visibility "password"}}口令保护{{else}}非公开{{end}}</span></p>{{end}}
+    <header class="opening{{if not .Post.CoverURL}} has-art{{end}}">
+      <div class="opening-copy">
+        {{if .Post.CategoryName}}<a class="rubric" href="/categories/{{.Post.CategorySlug}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg>{{.Post.CategoryName}}</a>{{end}}
+        <h1>{{.Post.Title}}</h1>
+        <div class="meta">
+          <time>{{.DateLabel}}</time>
+          <i></i><span data-view-count>{{.Post.ViewCount}}</span> 阅读
+        </div>
+      </div>
+      {{if not .Post.CoverURL}}<span class="opening-art">{{.Artwork}}</span>{{end}}
+    </header>
     {{if .Post.CoverURL}}<img class="cover" src="{{.Post.CoverURL}}" alt="{{.Post.Title}}">{{end}}
     <div class="prose">
       {{.HTML}}

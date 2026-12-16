@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Minus, Plus, RotateCcw, Undo2, WrapText } from "lucide-react";
 import { ApiError, UnauthorizedError, apiFetch, getAdminBase } from "../api";
 
 export interface SiteSettings {
@@ -9,8 +9,13 @@ export interface SiteSettings {
   maintenanceTitle: string;
   maintenanceNote: string;
   maintenanceContact: string;
+  codeWrap: boolean;
+  pageScale: number;
   updatedAt: string;
 }
+
+const previewCode = `sqlite3 data/blog.db "VACUUM INTO 'backup/blog.db'"
+rsync -a --checksum --relative ./data/uploads/ ./backup/blog.db archive:/volumes/snapshots/wolves/weekly/`;
 
 export function SettingsPage({
   onUnauthorized,
@@ -20,6 +25,7 @@ export function SettingsPage({
   onToast: (msg: string) => void;
 }) {
   const [form, setForm] = useState<SiteSettings | null>(null);
+  const [saved, setSaved] = useState<SiteSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -33,6 +39,7 @@ export function SettingsPage({
     try {
       const data = await apiFetch<SiteSettings>("/settings");
       setForm(data);
+      setSaved(data);
     } catch (err) {
       if (err instanceof UnauthorizedError) {
         onUnauthorized();
@@ -48,9 +55,12 @@ export function SettingsPage({
     void load();
   }, []);
 
+  const dirty = Boolean(form && saved && JSON.stringify(form) !== JSON.stringify(saved));
+  const defaultDisplay = Boolean(form && form.pageScale === 100 && form.codeWrap);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form || saving) return;
+    if (!form || saving || !dirty) return;
     setSaving(true);
     setSaveError("");
     try {
@@ -59,6 +69,7 @@ export function SettingsPage({
         body: JSON.stringify(form),
       });
       setForm(updated);
+      setSaved(updated);
       onToast(updated.isOpen ? "设置已保存（公开中）" : "设置已保存（维护中）");
     } catch (err) {
       if (err instanceof UnauthorizedError) {
@@ -71,6 +82,18 @@ export function SettingsPage({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCancel = () => {
+    if (!saved) return;
+    setForm(saved);
+    setSaveError("");
+  };
+
+  const handleRestoreDefaults = () => {
+    if (!form) return;
+    setForm({ ...form, pageScale: 100, codeWrap: true });
+    setSaveError("");
   };
 
   const handleExport = async () => {
@@ -125,76 +148,170 @@ export function SettingsPage({
           </div>
         </div>
       ) : (
-        <form className="stack card" onSubmit={(e) => void handleSubmit(e)}>
-        <div className="row">
-          <span id="site-open-label">全站公开访问</span>
-          <button
-            type="button"
-            role="switch"
-            aria-labelledby="site-open-label"
-            aria-checked={form.isOpen}
-            onClick={() => setForm({ ...form, isOpen: !form.isOpen })}
-          >
-            <span />
-          </button>
-        </div>
+        <form className="stack" onSubmit={(e) => void handleSubmit(e)}>
+          <section className="card stack settings-section" aria-labelledby="reading-display-heading">
+            <div className="row settings-heading">
+              <h2 id="reading-display-heading">阅读与显示</h2>
+              <output htmlFor="page-scale">{form.pageScale}%</output>
+            </div>
+            <div className="display-options">
+              <div className="stack display-controls">
+                <div className="stack display-slider">
+                  <label htmlFor="page-scale">前台页面缩放</label>
+                  <div className="row slider-row">
+                    <button
+                      type="button"
+                      className="ico"
+                      aria-label="缩小"
+                      disabled={form.pageScale <= 80}
+                      onClick={() => setForm({ ...form, pageScale: form.pageScale - 5 })}
+                    >
+                      <Minus size={16} />
+                    </button>
+                    <input
+                      id="page-scale"
+                      type="range"
+                      min="80"
+                      max="120"
+                      step="5"
+                      value={form.pageScale}
+                      aria-valuetext={`${form.pageScale}%`}
+                      onChange={(e) => setForm({ ...form, pageScale: e.target.valueAsNumber })}
+                    />
+                    <button
+                      type="button"
+                      className="ico"
+                      aria-label="放大"
+                      disabled={form.pageScale >= 120}
+                      onClick={() => setForm({ ...form, pageScale: form.pageScale + 5 })}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                </div>
+                <div className="row display-switch">
+                  <span id="code-wrap-label" className="inline">
+                    <WrapText size={17} />
+                    代码块自动换行
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={form.codeWrap}
+                    aria-labelledby="code-wrap-label"
+                    onClick={() => setForm({ ...form, codeWrap: !form.codeWrap })}
+                  >
+                    <span />
+                  </button>
+                </div>
+              </div>
+              <div className="display-preview" aria-label="显示效果预览">
+                <div
+                  className="prose preview-paper"
+                  data-wrap={form.codeWrap ? "true" : "false"}
+                  style={{ zoom: form.pageScale / 100 }}
+                >
+                  <span className="preview-rubric">阅读预览</span>
+                  <h3>把博客搬回自己的服务器</h3>
+                  <p>一台小主机，一个 SQLite 文件，十二年的文章。这次搬家，我从恢复备份开始。</p>
+                  <pre tabIndex={0}>
+                    <code>{previewCode}</code>
+                  </pre>
+                </div>
+              </div>
+            </div>
+          </section>
 
-        <label>
-          站点名称
-          <input
-            type="text"
-            required
-            value={form.siteTitle}
-            onChange={(e) => setForm({ ...form, siteTitle: e.target.value })}
-          />
-        </label>
+          <section className="card stack" aria-labelledby="site-maintenance-heading">
+            <h2 id="site-maintenance-heading">站点与维护</h2>
+            <div className="row">
+              <span id="site-open-label">全站公开访问</span>
+              <button
+                type="button"
+                role="switch"
+                aria-labelledby="site-open-label"
+                aria-checked={form.isOpen}
+                onClick={() => setForm({ ...form, isOpen: !form.isOpen })}
+              >
+                <span />
+              </button>
+            </div>
 
-        <label>
-          站点副标题
-          <input
-            type="text"
-            value={form.siteSubtitle}
-            onChange={(e) => setForm({ ...form, siteSubtitle: e.target.value })}
-          />
-        </label>
+            <label>
+              站点名称
+              <input
+                type="text"
+                required
+                value={form.siteTitle}
+                onChange={(e) => setForm({ ...form, siteTitle: e.target.value })}
+              />
+            </label>
 
-        <label>
-          维护页标题
-          <input
-            type="text"
-            required
-            value={form.maintenanceTitle}
-            onChange={(e) => setForm({ ...form, maintenanceTitle: e.target.value })}
-          />
-        </label>
+            <label>
+              站点副标题
+              <input
+                type="text"
+                value={form.siteSubtitle}
+                onChange={(e) => setForm({ ...form, siteSubtitle: e.target.value })}
+              />
+            </label>
 
-        <label>
-          维护页说明
-          <textarea
-            rows={3}
-            value={form.maintenanceNote}
-            onChange={(e) => setForm({ ...form, maintenanceNote: e.target.value })}
-          />
-        </label>
+            <label>
+              维护页标题
+              <input
+                type="text"
+                required
+                value={form.maintenanceTitle}
+                onChange={(e) => setForm({ ...form, maintenanceTitle: e.target.value })}
+              />
+            </label>
 
-        <label>
-          联系入口（可选 https 或 mailto）
-          <input
-            type="text"
-            placeholder="https://example.com 或 mailto:owner@example.com"
-            value={form.maintenanceContact}
-            onChange={(e) => setForm({ ...form, maintenanceContact: e.target.value })}
-          />
-        </label>
+            <label>
+              维护页说明
+              <textarea
+                rows={3}
+                value={form.maintenanceNote}
+                onChange={(e) => setForm({ ...form, maintenanceNote: e.target.value })}
+              />
+            </label>
 
-        {saveError && <p role="alert">{saveError}</p>}
+            <label>
+              联系入口（可选 https 或 mailto）
+              <input
+                type="text"
+                placeholder="https://example.com 或 mailto:owner@example.com"
+                value={form.maintenanceContact}
+                onChange={(e) => setForm({ ...form, maintenanceContact: e.target.value })}
+              />
+            </label>
+          </section>
 
-        <div className="actions">
-          <button type="submit" className="primary" disabled={saving}>
-            {saving ? "保存中..." : "保存设置"}
-          </button>
-        </div>
-      </form>
+          {saveError && <p role="alert">{saveError}</p>}
+
+          <div className="row settings-actions">
+            <div className="inline">
+              <button
+                type="button"
+                className="secondary"
+                disabled={!dirty || saving}
+                onClick={handleCancel}
+              >
+                <Undo2 size={15} /> 取消修改
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={defaultDisplay || saving}
+                onClick={handleRestoreDefaults}
+              >
+                <RotateCcw size={15} /> 恢复默认
+              </button>
+            </div>
+            <button type="submit" className="primary" disabled={saving || !dirty}>
+              {saving ? "保存中..." : "保存设置"}
+            </button>
+          </div>
+        </form>
       )}
 
       {!loading && form && (

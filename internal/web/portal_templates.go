@@ -101,7 +101,7 @@ var (
     {{range .Cards}}
       {{if and (eq .Kind "posts") (eq .PostsMode "featured")}}
         {{if .Featured}}
-        <a href="/posts/{{.Featured.Slug}}" class="feature{{if not .Featured.CoverURL}} alternate{{end}}">
+        <a href="/posts/{{.Featured.Slug}}" class="feature{{if not .Featured.CoverURL}} alternate has-art{{end}}">
           {{if .Featured.CoverURL}}<img src="{{.Featured.CoverURL}}" alt="{{.Featured.Title}}">{{end}}
           <span class="flag">{{.Title}}</span>
           <div class="featureCopy">
@@ -110,8 +110,9 @@ var (
               <time>{{.Featured.DateLabel}}</time>
               {{if .Featured.CategoryName}}<i></i><span>{{.Featured.CategoryName}}</span>{{end}}
             </div>
+            {{if .Featured.AutoSummary}}<p class="featureSummary">{{.Featured.AutoSummary}}</p>{{end}}
           </div>
-          <span class="heroArrow" aria-hidden="true">→</span>
+          {{if not .Featured.CoverURL}}<span class="feature-art">{{$.Landscape}}</span>{{end}}
         </a>
         {{else}}
         <div class="panel feature-empty">
@@ -139,8 +140,12 @@ var (
             {{range .LatestPosts}}
             <a class="articleRow" href="/posts/{{.Slug}}">
               {{if .CoverURL}}<img src="{{.CoverURL}}" alt="{{.Title}}" loading="lazy">{{end}}
-              <div style="min-width:0;flex:1">
-                <h3>{{.Title}}</h3>
+              <div class="entry-main">
+                <div class="entry-title">
+                  <h3>{{.Title}}</h3>
+                  {{if ne .Visibility "public"}}<span class="badge private">私密</span>{{end}}
+                </div>
+                {{if .AutoSummary}}<p class="entry-summary">{{.AutoSummary}}</p>{{end}}
                 <div class="meta"><time>{{.DateLabel}}</time>{{if .CategoryName}}<i></i><span>{{.CategoryName}}</span>{{end}}</div>
               </div>
             </a>

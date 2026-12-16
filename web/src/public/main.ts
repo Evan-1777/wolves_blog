@@ -45,9 +45,15 @@ function initTOC(): void {
 
   const updateActive = () => {
     let current = headings[0].link.dataset.tocId ?? "";
-    for (const h of headings) {
-      if (h.el.getBoundingClientRect().top <= 130) {
-        current = h.link.dataset.tocId ?? "";
+    const atBottom =
+      window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+    if (atBottom) {
+      current = headings[headings.length - 1].link.dataset.tocId ?? current;
+    } else {
+      for (const h of headings) {
+        if (h.el.getBoundingClientRect().top <= 130) {
+          current = h.link.dataset.tocId ?? "";
+        }
       }
     }
     for (const h of headings) {
@@ -78,6 +84,64 @@ function trackPostView(): void {
       }
     })
     .catch(() => {});
+}
+
+const copyIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>';
+const checkIcon = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+function initCodeBlocks(): void {
+  const blocks = document.querySelectorAll<HTMLPreElement>(".prose pre");
+  for (const pre of blocks) {
+    if (pre.closest(".snippet")) continue;
+    const code = pre.querySelector("code");
+    const language = code?.className.match(/language-([\w-]+)/i)?.[1]?.toLowerCase();
+    const labelText = language
+      ? ["bash", "sh", "shell", "zsh"].includes(language)
+        ? "Shell"
+        : language
+      : "代码";
+    const snippet = document.createElement("div");
+    snippet.className = "snippet";
+    const bar = document.createElement("div");
+    bar.className = "snippet-bar";
+    const label = document.createElement("span");
+    label.textContent = labelText;
+    const status = document.createElement("span");
+    status.className = "snippet-status";
+    status.setAttribute("role", "status");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ico";
+    button.title = "复制代码";
+    button.setAttribute("aria-label", "复制代码");
+    button.innerHTML = copyIcon;
+    let timer: number | undefined;
+    button.addEventListener("click", () => {
+      const finish = (ok: boolean) => {
+        status.textContent = ok ? "已复制" : "复制失败";
+        button.innerHTML = ok ? checkIcon : copyIcon;
+        button.disabled = true;
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          status.textContent = "";
+          button.innerHTML = copyIcon;
+          button.disabled = false;
+        }, 2000);
+      };
+      if (!navigator.clipboard?.writeText) {
+        finish(false);
+        return;
+      }
+      void navigator.clipboard
+        .writeText(pre.textContent ?? "")
+        .then(() => finish(true))
+        .catch(() => finish(false));
+    });
+    bar.append(label, status, button);
+    pre.tabIndex = 0;
+    pre.replaceWith(snippet);
+    snippet.append(bar, pre);
+  }
 }
 
 function initSearch(): void {
@@ -279,6 +343,7 @@ export function initPublicUI(): void {
 
   initTOC();
   trackPostView();
+  initCodeBlocks();
   initSearch();
 }
 

@@ -27,19 +27,31 @@ describe("Admin App", () => {
 
   it("preserves editor draft on 401 and does not open reauth on 502", async () => {
     const onUnauth = vi.fn();
-    const fetchMock = vi
-      .fn()
+    let saveAttempts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/settings")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ codeWrap: true }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+        );
+      }
       // 1. Save fails with 502 Bad Gateway
-      .mockResolvedValueOnce(
-        new Response("Bad Gateway", { status: 502, headers: { "Content-Type": "text/html" } })
-      )
+      if (saveAttempts++ === 0) {
+        return Promise.resolve(
+          new Response("Bad Gateway", { status: 502, headers: { "Content-Type": "text/html" } })
+        );
+      }
       // 2. Save fails with 401 Unauthorized JSON
-      .mockResolvedValueOnce(
+      return Promise.resolve(
         new Response(JSON.stringify({ error: "unauthorized" }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
         })
       );
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     render(

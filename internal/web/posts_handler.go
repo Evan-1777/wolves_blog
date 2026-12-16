@@ -147,22 +147,41 @@ func (h *Handler) writePostErr(w http.ResponseWriter, r *http.Request, err error
 	}
 }
 
-func (h *Handler) serveBlogList(w http.ResponseWriter, r *http.Request, settings SiteSettings, catSlug, tagSlug string) {
+func (h *Handler) serveBlogList(w http.ResponseWriter, r *http.Request, settings SiteSettings, isOwner bool, catSlug, tagSlug string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
+	}
+	if isOwner {
+		setNoStore(w)
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 {
 		page = 1
 	}
 	const perPage = 10
-	items, total, err := h.posts.ListPublic(r.Context(), posts.ListFilter{
+	filter := posts.ListFilter{
 		CategorySlug: catSlug,
 		TagSlug:      tagSlug,
 		Limit:        perPage,
 		Offset:       (page - 1) * perPage,
-	})
+	}
+	var (
+		items []posts.Post
+		total int
+		err   error
+		cats  []posts.Category
+		tags  []posts.Tag
+	)
+	if isOwner {
+		items, total, err = h.posts.ListOwner(r.Context(), filter)
+		cats, _ = h.posts.ListOwnerCategories(r.Context())
+		tags, _ = h.posts.ListOwnerTags(r.Context())
+	} else {
+		items, total, err = h.posts.ListPublic(r.Context(), filter)
+		cats, _ = h.posts.ListPublicCategories(r.Context())
+		tags, _ = h.posts.ListPublicTags(r.Context())
+	}
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
@@ -171,9 +190,6 @@ func (h *Handler) serveBlogList(w http.ResponseWriter, r *http.Request, settings
 		h.serveNotFound(w, r, settings)
 		return
 	}
-
-	cats, _ := h.posts.ListPublicCategories(r.Context())
-	tags, _ := h.posts.ListPublicTags(r.Context())
 	totalPages := max(1, (total+perPage-1)/perPage)
 
 	heading := "博客文章"
@@ -356,6 +372,7 @@ func (h *Handler) servePostDetail(w http.ResponseWriter, r *http.Request, settin
 		Post:       p,
 		DateLabel:  formatPostDate(p, h.cfg.SiteLoc),
 		HTML:       rendered.HTML,
+		Artwork:    landscapeSVG,
 		TOC:        rendered.TOC,
 		TrackViews: !isOwner,
 	})

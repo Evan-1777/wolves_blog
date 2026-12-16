@@ -49,7 +49,7 @@ type adminShellData struct {
 
 var (
 	publicShellTmpl = template.Must(template.New("publicShell").Parse(`<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-wrap="{{if .Settings.CodeWrap}}true{{else}}false{{end}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -59,7 +59,7 @@ var (
 ` + faviconLink + themeInitScript + `
 <link rel="stylesheet" href="/assets/public/public.css">
 </head>
-<body>
+<body style="zoom: {{.Settings.PageZoom}}">
 <header class="wrap mast">
   <a href="/" class="brand" aria-label="{{.Settings.SiteTitle}} 首页">` + brandMarkSVG + `<span>{{.Settings.SiteTitle}}</span></a>
   <nav data-site-nav aria-label="主导航">

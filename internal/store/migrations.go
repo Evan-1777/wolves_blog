@@ -246,6 +246,22 @@ var defaultMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 5,
+		Name:    "reading_display_settings",
+		Up: func(tx *sql.Tx) error {
+			stmts := []string{
+				`ALTER TABLE site_settings ADD COLUMN code_wrap INTEGER NOT NULL DEFAULT 1`,
+				`ALTER TABLE site_settings ADD COLUMN page_scale INTEGER NOT NULL DEFAULT 100`,
+			}
+			for _, stmt := range stmts {
+				if _, err := tx.Exec(stmt); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // Migrate applies all pending built-in migrations cleanly.

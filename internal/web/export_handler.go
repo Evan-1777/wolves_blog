@@ -201,17 +201,20 @@ func (h *Handler) collectExportSnapshot(r *http.Request) (exportSnapshot, error)
 	err := h.store.ReadTx(ctx, func(tx *sql.Tx) error {
 		// Settings
 		var isOpen int
+		var codeWrap int
 		if err := tx.QueryRowContext(ctx, `
-			SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note, maintenance_contact, updated_at
+			SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note, maintenance_contact,
+			       code_wrap, page_scale, updated_at
 			FROM site_settings WHERE id = 1
 		`).Scan(
 			&isOpen, &snap.Settings.SiteTitle, &snap.Settings.SiteSubtitle,
 			&snap.Settings.MaintenanceTitle, &snap.Settings.MaintenanceNote,
-			&snap.Settings.MaintenanceContact, &snap.Settings.UpdatedAt,
+			&snap.Settings.MaintenanceContact, &codeWrap, &snap.Settings.PageScale, &snap.Settings.UpdatedAt,
 		); err != nil {
 			return err
 		}
 		snap.Settings.IsOpen = isOpen != 0
+		snap.Settings.CodeWrap = codeWrap != 0
 
 		// Media
 		mRows, err := tx.QueryContext(ctx, `SELECT id, original_name, stored_name, mime_type, kind, size_bytes, sha256, created_at FROM media ORDER BY id ASC`)

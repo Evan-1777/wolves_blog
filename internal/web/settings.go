@@ -5,13 +5,17 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/evan-1777/wolves_blog/internal/store"
 )
 
-var ErrInvalidContact = errors.New("维护联系入口仅支持 https 或 mailto 链接")
+var (
+	ErrInvalidContact   = errors.New("维护联系入口仅支持 https 或 mailto 链接")
+	ErrInvalidPageScale = errors.New("页面缩放仅支持 80% 至 120% 的 5% 档位")
+)
 
 // SiteSettings mirrors the singleton site_settings row.
 type SiteSettings struct {
@@ -21,7 +25,29 @@ type SiteSettings struct {
 	MaintenanceTitle   string `json:"maintenanceTitle"`
 	MaintenanceNote    string `json:"maintenanceNote"`
 	MaintenanceContact string `json:"maintenanceContact"`
+	CodeWrap           bool   `json:"codeWrap"`
+	PageScale          int    `json:"pageScale"`
 	UpdatedAt          string `json:"updatedAt"`
+}
+
+// PageZoom returns the validated CSS zoom factor for public pages.
+func (s SiteSettings) PageZoom() string {
+	if s.PageScale < 80 || s.PageScale > 120 || s.PageScale%5 != 0 {
+		return "1"
+	}
+	return strconv.FormatFloat(float64(s.PageScale)/100, 'f', 2, 64)
+}
+
+// settingsPatch distinguishes omitted JSON fields from explicit zero values.
+type settingsPatch struct {
+	IsOpen             *bool   `json:"isOpen"`
+	SiteTitle          *string `json:"siteTitle"`
+	SiteSubtitle       *string `json:"siteSubtitle"`
+	MaintenanceTitle   *string `json:"maintenanceTitle"`
+	MaintenanceNote    *string `json:"maintenanceNote"`
+	MaintenanceContact *string `json:"maintenanceContact"`
+	CodeWrap           *bool   `json:"codeWrap"`
+	PageScale          *int    `json:"pageScale"`
 }
 
 // ValidateMaintenanceContact ensures contact is empty or an https / mailto URI.
@@ -57,50 +83,128 @@ func ValidateMaintenanceContact(raw string) (string, error) {
 // GetSettings loads the current site_settings singleton.
 func GetSettings(ctx context.Context, st *store.Store) (SiteSettings, error) {
 	var out SiteSettings
-	var isOpen int
+	var isOpen, codeWrap int
 	err := st.DB().QueryRowContext(ctx, `
-		SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note, maintenance_contact, updated_at
+		SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note,
+		       maintenance_contact, code_wrap, page_scale, updated_at
 		FROM site_settings WHERE id = 1
-	`).Scan(&isOpen, &out.SiteTitle, &out.SiteSubtitle, &out.MaintenanceTitle, &out.MaintenanceNote, &out.MaintenanceContact, &out.UpdatedAt)
+	`).Scan(
+		&isOpen, &out.SiteTitle, &out.SiteSubtitle, &out.MaintenanceTitle, &out.MaintenanceNote,
+		&out.MaintenanceContact, &codeWrap, &out.PageScale, &out.UpdatedAt,
+	)
 	if err != nil {
 		return SiteSettings{}, err
 	}
 	out.IsOpen = isOpen != 0
+	out.CodeWrap = codeWrap != 0
 	return out, nil
 }
 
-// UpdateSettings validates and updates site_settings atomically.
+// UpdateSettings applies a complete settings payload for existing callers.
 func UpdateSettings(ctx context.Context, st *store.Store, in SiteSettings) (SiteSettings, error) {
-	title := strings.TrimSpace(in.SiteTitle)
-	if title == "" {
-		title = "Wolves"
+	patch := settingsPatch{
+		IsOpen:             &in.IsOpen,
+		SiteTitle:          &in.SiteTitle,
+		SiteSubtitle:       &in.SiteSubtitle,
+		MaintenanceTitle:   &in.MaintenanceTitle,
+		MaintenanceNote:    &in.MaintenanceNote,
+		MaintenanceContact: &in.MaintenanceContact,
+		CodeWrap:           &in.CodeWrap,
 	}
-	maintTitle := strings.TrimSpace(in.MaintenanceTitle)
-	if maintTitle == "" {
-		maintTitle = "站点维护中"
+	if in.PageScale != 0 {
+		patch.PageScale = &in.PageScale
 	}
-	maintNote := strings.TrimSpace(in.MaintenanceNote)
-	contact, err := ValidateMaintenanceContact(in.MaintenanceContact)
-	if err != nil {
-		return SiteSettings{}, err
+	return applySettingsPatch(ctx, st, patch)
+}
+
+func updateSettings(ctx context.Context, st *store.Store, patch settingsPatch) (SiteSettings, error) {
+	return applySettingsPatch(ctx, st, patch)
+}
+
+func applySettingsPatch(ctx context.Context, st *store.Store, patch settingsPatch) (SiteSettings, error) {
+	if patch.PageScale != nil {
+		v := *patch.PageScale
+		if v < 80 || v > 120 || v%5 != 0 {
+			return SiteSettings{}, ErrInvalidPageScale
+		}
 	}
-	subtitle := strings.TrimSpace(in.SiteSubtitle)
-	now := time.Now().UTC().Format(time.RFC3339)
-	isOpenInt := 0
-	if in.IsOpen {
-		isOpenInt = 1
+	var contact *string
+	if patch.MaintenanceContact != nil {
+		validated, err := ValidateMaintenanceContact(*patch.MaintenanceContact)
+		if err != nil {
+			return SiteSettings{}, err
+		}
+		contact = &validated
 	}
 
-	err = st.WriteTx(ctx, func(tx *sql.Tx) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	var out SiteSettings
+	err := st.WriteTx(ctx, func(tx *sql.Tx) error {
+		var isOpen, codeWrap int
+		if err := tx.QueryRowContext(ctx, `
+			SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note,
+			       maintenance_contact, code_wrap, page_scale, updated_at
+			FROM site_settings WHERE id = 1
+		`).Scan(
+			&isOpen, &out.SiteTitle, &out.SiteSubtitle, &out.MaintenanceTitle, &out.MaintenanceNote,
+			&out.MaintenanceContact, &codeWrap, &out.PageScale, &out.UpdatedAt,
+		); err != nil {
+			return err
+		}
+		out.IsOpen = isOpen != 0
+		out.CodeWrap = codeWrap != 0
+
+		if patch.IsOpen != nil {
+			out.IsOpen = *patch.IsOpen
+		}
+		if patch.SiteTitle != nil {
+			out.SiteTitle = strings.TrimSpace(*patch.SiteTitle)
+			if out.SiteTitle == "" {
+				out.SiteTitle = "Wolves"
+			}
+		}
+		if patch.SiteSubtitle != nil {
+			out.SiteSubtitle = strings.TrimSpace(*patch.SiteSubtitle)
+		}
+		if patch.MaintenanceTitle != nil {
+			out.MaintenanceTitle = strings.TrimSpace(*patch.MaintenanceTitle)
+			if out.MaintenanceTitle == "" {
+				out.MaintenanceTitle = "站点维护中"
+			}
+		}
+		if patch.MaintenanceNote != nil {
+			out.MaintenanceNote = strings.TrimSpace(*patch.MaintenanceNote)
+		}
+		if contact != nil {
+			out.MaintenanceContact = *contact
+		}
+		if patch.CodeWrap != nil {
+			out.CodeWrap = *patch.CodeWrap
+		}
+		if patch.PageScale != nil {
+			out.PageScale = *patch.PageScale
+		}
+		out.UpdatedAt = now
+
+		isOpenInt := 0
+		if out.IsOpen {
+			isOpenInt = 1
+		}
+		codeWrapInt := 0
+		if out.CodeWrap {
+			codeWrapInt = 1
+		}
 		_, err := tx.ExecContext(ctx, `
 			UPDATE site_settings
-			SET is_open = ?, site_title = ?, site_subtitle = ?, maintenance_title = ?, maintenance_note = ?, maintenance_contact = ?, updated_at = ?
+			SET is_open = ?, site_title = ?, site_subtitle = ?, maintenance_title = ?,
+			    maintenance_note = ?, maintenance_contact = ?, code_wrap = ?, page_scale = ?, updated_at = ?
 			WHERE id = 1
-		`, isOpenInt, title, subtitle, maintTitle, maintNote, contact, now)
+		`, isOpenInt, out.SiteTitle, out.SiteSubtitle, out.MaintenanceTitle,
+			out.MaintenanceNote, out.MaintenanceContact, codeWrapInt, out.PageScale, now)
 		return err
 	})
 	if err != nil {
 		return SiteSettings{}, err
 	}
-	return GetSettings(ctx, st)
+	return out, nil
 }

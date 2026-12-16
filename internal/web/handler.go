@@ -109,7 +109,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case rawPath == "/":
 		h.serveBentoHome(w, r, settings)
 	case rawPath == "/blog":
-		h.serveBlogList(w, r, settings, "", "")
+		h.serveBlogList(w, r, settings, isOwner, "", "")
 	case rawPath == "/archive":
 		h.serveArchive(w, r, settings)
 	case rawPath == "/memos":
@@ -132,14 +132,14 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.serveNotFound(w, r, settings)
 			return
 		}
-		h.serveBlogList(w, r, settings, slug, "")
+		h.serveBlogList(w, r, settings, isOwner, slug, "")
 	case strings.HasPrefix(rawPath, "/tags/"):
 		slug := strings.TrimPrefix(rawPath, "/tags/")
 		if slug == "" || strings.Contains(slug, "/") {
 			h.serveNotFound(w, r, settings)
 			return
 		}
-		h.serveBlogList(w, r, settings, "", slug)
+		h.serveBlogList(w, r, settings, isOwner, "", slug)
 	case strings.HasPrefix(rawPath, "/posts/"):
 		h.servePostDetail(w, r, settings, isOwner)
 	case strings.HasPrefix(rawPath, "/media/"):
@@ -374,14 +374,14 @@ func (h *Handler) handleAdminAPI(w http.ResponseWriter, r *http.Request, sub str
 			}
 			writeJSON(w, http.StatusOK, settings)
 		case http.MethodPut:
-			var in SiteSettings
+			var in settingsPatch
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024)).Decode(&in); err != nil {
 				writeJSONError(w, http.StatusBadRequest, "invalid json")
 				return
 			}
-			updated, err := UpdateSettings(r.Context(), h.store, in)
+			updated, err := updateSettings(r.Context(), h.store, in)
 			if err != nil {
-				if errors.Is(err, ErrInvalidContact) {
+				if errors.Is(err, ErrInvalidContact) || errors.Is(err, ErrInvalidPageScale) {
 					writeJSONError(w, http.StatusBadRequest, err.Error())
 					return
 				}

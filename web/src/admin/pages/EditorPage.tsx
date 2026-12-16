@@ -58,6 +58,7 @@ export function EditorPage({
   const [saveErr, setSaveErr] = useState("");
   const [narrowPreview, setNarrowPreview] = useState(false);
   const [previewHTML, setPreviewHTML] = useState("");
+  const [codeWrap, setCodeWrap] = useState(true);
 
   const [inFlightUploads, setInFlightUploads] = useState(0);
   const [failedUploads, setFailedUploads] = useState<FailedUpload[]>([]);
@@ -101,6 +102,18 @@ export function EditorPage({
       void loadPost(Number(id));
     }
   }, [id, isNew]);
+
+  useEffect(() => {
+    let active = true;
+    void apiFetch<{ codeWrap?: boolean }>("/settings")
+      .then((settings) => {
+        if (active && typeof settings.codeWrap === "boolean") setCodeWrap(settings.codeWrap);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -426,7 +439,11 @@ export function EditorPage({
             />
           </Suspense>
         </div>
-        <section className="pane-preview" aria-label="Markdown 预览">
+        <section
+          className="pane-preview"
+          data-wrap={codeWrap ? "true" : "false"}
+          aria-label="Markdown 预览"
+        >
           <div
             className="prose"
             dangerouslySetInnerHTML={{ __html: previewHTML }}

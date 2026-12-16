@@ -490,8 +490,9 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 
 	var buf bytes.Buffer
 	_ = bentoHomeTmpl.Execute(&buf, map[string]any{
-		"Cards":    cardViews,
-		"Settings": settings,
+		"Cards":     cardViews,
+		"Settings":  settings,
+		"Landscape": landscapeSVG,
 	})
 	h.renderPublicPage(w, r, pageShellData{
 		Title:       settings.SiteTitle,

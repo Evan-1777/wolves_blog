@@ -393,26 +393,43 @@ func (s *Service) getOne(ctx context.Context, where string, arg any) (Post, erro
 	return p, nil
 }
 
+type listScope int
+
+const (
+	listScopeAdmin listScope = iota
+	listScopePublic
+	listScopeOwner
+)
+
 // ListAdmin lists all posts matching filter for management views.
 func (s *Service) ListAdmin(ctx context.Context, f ListFilter) ([]Post, int, error) {
-	return s.list(ctx, f, false)
+	return s.list(ctx, f, listScopeAdmin)
 }
 
 // ListPublic strictly returns only visibility='public' posts in reverse chronological order.
 func (s *Service) ListPublic(ctx context.Context, f ListFilter) ([]Post, int, error) {
-	f.Visibility = "public"
-	return s.list(ctx, f, true)
+	return s.list(ctx, f, listScopePublic)
 }
 
-func (s *Service) list(ctx context.Context, f ListFilter, publicOnly bool) ([]Post, int, error) {
+// ListOwner returns public and private posts for the authenticated owner's blog reading views.
+func (s *Service) ListOwner(ctx context.Context, f ListFilter) ([]Post, int, error) {
+	return s.list(ctx, f, listScopeOwner)
+}
+
+func (s *Service) list(ctx context.Context, f ListFilter, scope listScope) ([]Post, int, error) {
 	conds := []string{"1=1"}
 	var args []any
 
-	if publicOnly {
+	switch scope {
+	case listScopePublic:
 		conds = append(conds, "p.visibility = 'public'")
-	} else if f.Visibility != "" && f.Visibility != "all" {
-		conds = append(conds, "p.visibility = ?")
-		args = append(args, f.Visibility)
+	case listScopeOwner:
+		conds = append(conds, "p.visibility IN ('public', 'private')")
+	default:
+		if f.Visibility != "" && f.Visibility != "all" {
+			conds = append(conds, "p.visibility = ?")
+			args = append(args, f.Visibility)
+		}
 	}
 	if f.CategorySlug != "" {
 		conds = append(conds, "c.slug = ?")
@@ -443,7 +460,7 @@ func (s *Service) list(ctx context.Context, f ListFilter, publicOnly bool) ([]Po
 	offset := max(0, f.Offset)
 
 	orderBy := "p.updated_at DESC, p.id DESC"
-	if publicOnly {
+	if scope != listScopeAdmin {
 		orderBy = "COALESCE(p.published_at, p.created_at) DESC, p.id DESC"
 	}
 
@@ -519,10 +536,23 @@ func (s *Service) list(ctx context.Context, f ListFilter, publicOnly bool) ([]Po
 
 // ListPublicCategories returns non-empty categories counting strictly public posts.
 func (s *Service) ListPublicCategories(ctx context.Context) ([]Category, error) {
+	return s.listCategories(ctx, false)
+}
+
+// ListOwnerCategories returns non-empty categories counting public and private posts for the owner.
+func (s *Service) ListOwnerCategories(ctx context.Context) ([]Category, error) {
+	return s.listCategories(ctx, true)
+}
+
+func (s *Service) listCategories(ctx context.Context, includePrivate bool) ([]Category, error) {
+	visibility := "p.visibility = 'public'"
+	if includePrivate {
+		visibility = "p.visibility IN ('public', 'private')"
+	}
 	rows, err := s.store.DB().QueryContext(ctx, `
 		SELECT c.id, c.slug, c.name, COUNT(p.id) AS cnt
 		FROM categories c
-		JOIN posts p ON p.category_id = c.id AND p.visibility = 'public'
+		JOIN posts p ON p.category_id = c.id AND `+visibility+`
 		GROUP BY c.id
 		HAVING cnt > 0
 		ORDER BY cnt DESC, c.name ASC
@@ -544,11 +574,24 @@ func (s *Service) ListPublicCategories(ctx context.Context) ([]Category, error) 
 
 // ListPublicTags returns non-empty tags counting strictly public posts.
 func (s *Service) ListPublicTags(ctx context.Context) ([]Tag, error) {
+	return s.listTags(ctx, false)
+}
+
+// ListOwnerTags returns non-empty tags counting public and private posts for the owner.
+func (s *Service) ListOwnerTags(ctx context.Context) ([]Tag, error) {
+	return s.listTags(ctx, true)
+}
+
+func (s *Service) listTags(ctx context.Context, includePrivate bool) ([]Tag, error) {
+	visibility := "p.visibility = 'public'"
+	if includePrivate {
+		visibility = "p.visibility IN ('public', 'private')"
+	}
 	rows, err := s.store.DB().QueryContext(ctx, `
 		SELECT t.id, t.slug, t.name, COUNT(p.id) AS cnt
 		FROM tags t
 		JOIN post_tags pt ON pt.tag_id = t.id
-		JOIN posts p ON p.id = pt.post_id AND p.visibility = 'public'
+		JOIN posts p ON p.id = pt.post_id AND `+visibility+`
 		GROUP BY t.id
 		HAVING cnt > 0
 		ORDER BY cnt DESC, t.name ASC
