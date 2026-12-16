@@ -1,0 +1,42 @@
+{
+  "name": "wolves-blog-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev:admin": "vite --config vite.admin.config.ts",
+    "build:public": "vite build --config vite.public.config.ts",
+    "build:admin": "vite build --config vite.admin.config.ts",
+    "build": "npm run build:public && npm run build:admin",
+    "lint": "eslint src",
+    "test": "vitest run --maxWorkers=2"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.8.0",
+    "@codemirror/lang-markdown": "^6.3.2",
+    "@codemirror/language": "^6.10.8",
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.36.2",
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource-variable/newsreader": "^5.2.5",
+    "@radix-ui/react-dialog": "^1.1.6",
+    "lucide-react": "^0.479.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.22.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.2.0",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "eslint": "^9.22.0",
+    "jsdom": "^26.0.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.8"
+  }
+}

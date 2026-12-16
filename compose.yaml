@@ -1,0 +1,20 @@
+services:
+  wolves_blog:
+    image: ghcr.io/evan-1777/wolves_blog:${IMAGE_TAG:-latest}
+    container_name: wolves_blog
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./data:/data
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+      LISTEN_ADDR: ":8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/assets/public/public.css || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
