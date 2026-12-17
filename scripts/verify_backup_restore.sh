@@ -53,7 +53,7 @@ start_server() {
   fi
   SRV_PID=$!
   for _ in $(seq 1 30); do
-    if curl -s -o /dev/null "http://127.0.0.1:$PORT/assets/public/public.css"; then
+    if curl -sf -o /dev/null "http://127.0.0.1:$PORT/healthz"; then
       return 0
     fi
     sleep 0.2

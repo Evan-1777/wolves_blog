@@ -116,3 +116,79 @@ func TestSearchTrigramShortWordsMultiTermAndVisibilitySync(t *testing.T) {
 		t.Fatalf("password post still searchable")
 	}
 }
+
+func TestSearchMultiTermTotalHitsConsistencyAndPagination(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(dir)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	tick := 0
+	base := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+	authSvc := auth.New(st, auth.Options{
+		SiteURL: "http://127.0.0.1:8080",
+		Now: func() time.Time {
+			tick++
+			return base.Add(time.Duration(tick) * time.Minute)
+		},
+	})
+	if err := authSvc.EnsureInitialOwner(context.Background(), "evan", "pass"); err != nil {
+		t.Fatalf("owner: %v", err)
+	}
+	var userID int64
+	_ = st.DB().QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&userID)
+
+	searchSvc := New(st)
+	postsSvc := posts.New(st, authSvc, 2*time.Hour)
+	postsSvc.SetSearchSyncHook(searchSvc.SyncDocTx)
+
+	seed := []posts.SaveInput{
+		{Slug: "alpha-only", Title: "Alpha Only Post", BodyMD: "only alpha appears here", Visibility: "public"},
+		{Slug: "beta-only", Title: "Beta Only Post", BodyMD: "only beta appears here", Visibility: "public"},
+		{Slug: "both-title", Title: "Alpha Combined Title", BodyMD: "this body mentions beta", Visibility: "public"},
+		{Slug: "both-body-1", Title: "Combined Body One", BodyMD: "alpha and beta together one", Visibility: "public"},
+		{Slug: "both-body-2", Title: "Combined Body Two", BodyMD: "alpha and beta together two", Visibility: "public"},
+		{Slug: "short-only", Title: "单字禅意", BodyMD: "仅含单字禅", Visibility: "public"},
+		{Slug: "pair-only", Title: "仅含备份", BodyMD: "仅含双字备份", Visibility: "public"},
+		{Slug: "zh-both-body", Title: "日常整理", BodyMD: "包含禅与备份记录", Visibility: "public"},
+		{Slug: "zh-both-title", Title: "禅修与系统", BodyMD: "定期执行完整备份", Visibility: "public"},
+	}
+	for _, in := range seed {
+		if _, err := postsSvc.Create(context.Background(), userID, in); err != nil {
+			t.Fatalf("create %s: %v", in.Slug, err)
+		}
+	}
+
+	page1, total1, err := searchSvc.Query(context.Background(), "alpha beta", 2, 0, true)
+	if err != nil || total1 != 3 || len(page1) != 2 {
+		t.Fatalf("page1 mismatch: total=%d len=%d err=%v", total1, len(page1), err)
+	}
+	if page1[0].Title != "Alpha Combined Title" {
+		t.Fatalf("expected title match first, got %q", page1[0].Title)
+	}
+	page2, total2, err := searchSvc.Query(context.Background(), "alpha beta", 2, 2, true)
+	if err != nil || total2 != 3 || len(page2) != 1 {
+		t.Fatalf("page2 mismatch: total=%d len=%d err=%v", total2, len(page2), err)
+	}
+	seen := map[string]bool{}
+	for _, h := range append(page1, page2...) {
+		seen[h.Title] = true
+		if h.Title == "Alpha Only Post" || h.Title == "Beta Only Post" {
+			t.Fatalf("single-term distractor returned: %q", h.Title)
+		}
+	}
+	if len(seen) != 3 {
+		t.Fatalf("expected 3 unique paginated hits, got %+v", seen)
+	}
+
+	zh1, zhTotal1, err := searchSvc.Query(context.Background(), "禅 备份", 1, 0, true)
+	if err != nil || zhTotal1 != 2 || len(zh1) != 1 || zh1[0].Title != "禅修与系统" {
+		t.Fatalf("zh page1 mismatch: total=%d hits=%+v err=%v", zhTotal1, zh1, err)
+	}
+	zh2, zhTotal2, err := searchSvc.Query(context.Background(), "禅 备份", 1, 1, true)
+	if err != nil || zhTotal2 != 2 || len(zh2) != 1 || zh2[0].Title != "日常整理" {
+		t.Fatalf("zh page2 mismatch: total=%d hits=%+v err=%v", zhTotal2, zh2, err)
+	}
+}

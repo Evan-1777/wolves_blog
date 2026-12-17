@@ -84,7 +84,8 @@ export function SettingsPage({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form || !saved || saving || !dirty) return;
-    const patch = changedFields(form, saved);
+    const submitted = form;
+    const patch = changedFields(submitted, saved);
     if (Object.keys(patch).length === 0) return;
     setSaving(true);
     setSaveError("");
@@ -93,8 +94,17 @@ export function SettingsPage({
         method: "PUT",
         body: JSON.stringify(patch),
       });
-      setForm(updated);
       setSaved(updated);
+      setForm((current) => {
+        if (!current) return updated;
+        const next: SiteSettings = { ...updated };
+        for (const field of editableFields) {
+          if (current[field] !== submitted[field]) {
+            Object.assign(next, { [field]: current[field] });
+          }
+        }
+        return next;
+      });
       onToast(updated.isOpen ? "设置已保存（公开中）" : "设置已保存（维护中）");
     } catch (err) {
       if (err instanceof UnauthorizedError) {

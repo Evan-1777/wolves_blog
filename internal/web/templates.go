@@ -27,17 +27,23 @@ type pageShellData struct {
 	BodyHTML    template.HTML
 	FeedURL     string
 	NavPages    []portal.Page
+	PublicJS    string
+	PublicCSS   []string
 }
 
 type maintenancePageData struct {
-	Settings SiteSettings
+	Settings  SiteSettings
+	PublicJS  string
+	PublicCSS []string
 }
 
 type loginPageData struct {
-	Title    string
-	Action   string
-	Username string
-	ErrorMsg string
+	Title     string
+	Action    string
+	Username  string
+	ErrorMsg  string
+	PublicJS  string
+	PublicCSS []string
 }
 
 type adminShellData struct {
@@ -58,8 +64,8 @@ var (
 {{if .Description}}<meta name="description" content="{{.Description}}">{{end}}
 {{if .FeedURL}}<link rel="alternate" type="application/rss+xml" title="{{.Settings.SiteTitle}}" href="{{.FeedURL}}">{{end}}
 ` + faviconLink + themeInitScript + `
-<link rel="stylesheet" href="/assets/public/public.css">
-</head>
+{{range .PublicCSS}}<link rel="stylesheet" href="/assets/public/{{.}}">
+{{end}}</head>
 <body style="zoom: {{.Settings.PageZoom}}">
 <header class="wrap mast">
   <a href="/" class="brand" aria-label="{{.Settings.SiteTitle}} 首页">` + brandMarkSVG + `<span>{{.Settings.SiteTitle}}</span></a>
@@ -87,7 +93,7 @@ var (
     <a href="/rss.xml">RSS</a>
   </div>
 </footer>
-<script type="module" src="/assets/public/public.js"></script>
+{{if .PublicJS}}<script type="module" src="/assets/public/{{.PublicJS}}"></script>{{end}}
 </body>
 </html>`))
 
@@ -98,8 +104,8 @@ var (
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{.Settings.MaintenanceTitle}} - {{.Settings.SiteTitle}}</title>
 ` + faviconLink + themeInitScript + `
-<link rel="stylesheet" href="/assets/public/public.css">
-</head>
+{{range .PublicCSS}}<link rel="stylesheet" href="/assets/public/{{.}}">
+{{end}}</head>
 <body>
 <main id="app-content" class="gate">
   <span class="brand" aria-hidden="true">` + brandMarkSVG + `<span>{{.Settings.SiteTitle}}</span></span>
@@ -107,7 +113,7 @@ var (
   <p>{{.Settings.MaintenanceNote}}</p>
   {{if .Settings.MaintenanceContact}}<a href="{{.Settings.MaintenanceContact}}" rel="noopener noreferrer">联系站长</a>{{end}}
 </main>
-<script type="module" src="/assets/public/public.js"></script>
+{{if .PublicJS}}<script type="module" src="/assets/public/{{.PublicJS}}"></script>{{end}}
 </body>
 </html>`))
 
@@ -118,8 +124,8 @@ var (
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>站长登录 - {{.Title}}</title>
 ` + faviconLink + themeInitScript + `
-<link rel="stylesheet" href="/assets/public/public.css">
-</head>
+{{range .PublicCSS}}<link rel="stylesheet" href="/assets/public/{{.}}">
+{{end}}</head>
 <body>
 <main id="app-content" class="gate">
   <div class="row" style="width:100%">
@@ -138,7 +144,7 @@ var (
     <button type="submit" class="primary">登录工作台</button>
   </form>
 </main>
-<script type="module" src="/assets/public/public.js"></script>
+{{if .PublicJS}}<script type="module" src="/assets/public/{{.PublicJS}}"></script>{{end}}
 </body>
 </html>`))
 

@@ -379,6 +379,8 @@ func (h *Handler) renderChallenge(w http.ResponseWriter, r *http.Request, settin
 		ShowMemos: requestShowMemos(r, settings),
 		BodyHTML:  template.HTML(buf.String()),
 		FeedURL:   h.cfg.SiteURL + "/rss.xml",
+		PublicJS:  h.publicManifest.EntryJS,
+		PublicCSS: h.publicManifest.EntryCSS,
 	})
 }
 

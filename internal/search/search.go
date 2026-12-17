@@ -269,8 +269,9 @@ func (s *Service) Query(ctx context.Context, rawQuery string, limit, offset int,
 	}
 
 	firstTokLower := strings.ToLower(tokens[0])
-	queryArgs := append([]any{firstTokLower}, args...)
-	queryArgs = append(queryArgs, limit, offset)
+	queryArgs := make([]any, 0, len(args)+3)
+	queryArgs = append(queryArgs, args...)
+	queryArgs = append(queryArgs, firstTokLower, limit, offset)
 
 	rows, err := s.store.DB().QueryContext(ctx, `
 		SELECT d.doc_key, d.source_type, d.source_id, d.slug_or_url, d.title, d.body_plain, d.taxonomy_text, d.sort_ts

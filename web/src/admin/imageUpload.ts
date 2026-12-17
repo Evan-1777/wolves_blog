@@ -77,18 +77,20 @@ async function decodeImage(file: File): Promise<DecodedImage> {
     throw new Error("image decoding unavailable");
   }
   const url = URL.createObjectURL(file);
+  const img = new Image();
   try {
-    const img = new Image();
     img.decoding = "async";
-    const loaded = new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error("image decode failed"));
-    });
-    img.src = url;
     if (typeof img.decode === "function") {
+      img.src = url;
       await img.decode();
-    } else if (!img.complete) {
-      await loaded;
+    } else {
+      img.src = url;
+      if (!img.complete) {
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject(new Error("image decode failed"));
+        });
+      }
     }
     if (!img.naturalWidth || !img.naturalHeight) throw new Error("empty image");
     return {
@@ -100,6 +102,9 @@ async function decodeImage(file: File): Promise<DecodedImage> {
   } catch (err) {
     URL.revokeObjectURL(url);
     throw err;
+  } finally {
+    img.onload = null;
+    img.onerror = null;
   }
 }
 

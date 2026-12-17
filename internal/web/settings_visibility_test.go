@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/evan-1777/wolves_blog/internal/portal"
 	"github.com/evan-1777/wolves_blog/internal/posts"
 )
 
@@ -245,5 +246,62 @@ func TestOwnerPrivateBlogListsCategoriesTagsAndDetail(t *testing.T) {
 				t.Fatalf("%s returned private hits: %s", path, body)
 			}
 		}
+	}
+}
+
+func TestStatsCardHiddenWhenOnlyMemosConfiguredAndMemosDisabled(t *testing.T) {
+	now := time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC)
+	h, _, cfg := setupTestHandlerWithClock(t, func() time.Time { return now })
+	ck, csrf := loginOwnerForTest(t, h, cfg)
+
+	if rec := putSettingsPayload(t, h, cfg.LoginPath, ck, csrf, `{"isOpen":true,"showMemos":false}`); rec.Code != http.StatusOK {
+		t.Fatalf("open site with showMemos=false failed: %d %s", rec.Code, rec.Body.String())
+	}
+	var uid int64
+	if err := h.store.DB().QueryRow(`SELECT id FROM users LIMIT 1`).Scan(&uid); err != nil {
+		t.Fatalf("user id: %v", err)
+	}
+	if _, err := h.portal.CreateCard(context.Background(), uid, portal.CardInput{
+		Kind:    "stats",
+		Title:   "MEMO_ONLY_STATS",
+		Visible: true,
+		Config: map[string]any{
+			"showPosts": false,
+			"showMemos": true,
+			"showTags":  false,
+			"showViews": false,
+		},
+	}); err != nil {
+		t.Fatalf("create memo-only stats card: %v", err)
+	}
+
+	guestRec := httptest.NewRecorder()
+	h.ServeHTTP(guestRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if guestRec.Code != http.StatusOK {
+		t.Fatalf("guest home failed: %d", guestRec.Code)
+	}
+	guestBody := guestRec.Body.String()
+	if strings.Contains(guestBody, "MEMO_ONLY_STATS") || strings.Contains(guestBody, "<dl></dl>") {
+		t.Fatalf("expected empty memo-only stats card to be skipped for guest")
+	}
+
+	ownerReq := httptest.NewRequest(http.MethodGet, "/", nil)
+	ownerReq.AddCookie(ck)
+	ownerRec := httptest.NewRecorder()
+	h.ServeHTTP(ownerRec, ownerReq)
+	if ownerRec.Code != http.StatusOK {
+		t.Fatalf("owner home failed: %d", ownerRec.Code)
+	}
+	if !strings.Contains(ownerRec.Body.String(), "MEMO_ONLY_STATS") {
+		t.Fatalf("expected owner preview to keep memo-only stats card")
+	}
+
+	if rec := putSettingsPayload(t, h, cfg.LoginPath, ck, csrf, `{"showMemos":true}`); rec.Code != http.StatusOK {
+		t.Fatalf("re-enable showMemos failed: %d", rec.Code)
+	}
+	guestRecOpen := httptest.NewRecorder()
+	h.ServeHTTP(guestRecOpen, httptest.NewRequest(http.MethodGet, "/", nil))
+	if guestRecOpen.Code != http.StatusOK || !strings.Contains(guestRecOpen.Body.String(), "MEMO_ONLY_STATS") {
+		t.Fatalf("expected guest home to render stats card after enabling memos: %d", guestRecOpen.Code)
 	}
 }

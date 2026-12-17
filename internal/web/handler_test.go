@@ -78,15 +78,54 @@ func setupTestHandlerWithClock(t *testing.T, nowFn func() time.Time) (*Handler, 
 func TestMaintenanceHiddenRoutesAndAdminIsolation(t *testing.T) {
 	h, _, cfg := setupTestHandler(t)
 
-	// Public static assets must contain zero admin bundle markers or LOGIN_PATH.
-	pubJSReq := httptest.NewRequest(http.MethodGet, "/assets/public/public.js", nil)
+	// Public static assets must be content-hashed, immutable, and free of admin bundle markers.
+	if !strings.HasPrefix(h.publicManifest.EntryJS, "assets/") || len(h.publicManifest.EntryCSS) == 0 {
+		t.Fatalf("expected hashed public manifest assets, got %+v", h.publicManifest)
+	}
+	pubJSReq := httptest.NewRequest(http.MethodGet, "/assets/public/"+h.publicManifest.EntryJS, nil)
 	pubJSRec := httptest.NewRecorder()
 	h.ServeHTTP(pubJSRec, pubJSReq)
 	if pubJSRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for public.js, got %d", pubJSRec.Code)
+		t.Fatalf("expected 200 for public JS, got %d", pubJSRec.Code)
+	}
+	if cc := pubJSRec.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+		t.Fatalf("unexpected Cache-Control for public JS: %q", cc)
 	}
 	if strings.Contains(pubJSRec.Body.String(), cfg.LoginPath) || strings.Contains(pubJSRec.Body.String(), "studio-shell") {
-		t.Fatalf("public.js leaked admin/login internals")
+		t.Fatalf("public JS leaked admin/login internals")
+	}
+	for _, cssPath := range h.publicManifest.EntryCSS {
+		pubCSSReq := httptest.NewRequest(http.MethodGet, "/assets/public/"+cssPath, nil)
+		pubCSSRec := httptest.NewRecorder()
+		h.ServeHTTP(pubCSSRec, pubCSSReq)
+		if pubCSSRec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for public CSS %s, got %d", cssPath, pubCSSRec.Code)
+		}
+		if cc := pubCSSRec.Header().Get("Cache-Control"); cc != "public, max-age=31536000, immutable" {
+			t.Fatalf("unexpected Cache-Control for public CSS: %q", cc)
+		}
+		if !strings.Contains(pubCSSRec.Body.String(), ".catalog-head") || !strings.Contains(pubCSSRec.Body.String(), ".bookplate") {
+			t.Fatalf("public CSS %s missing catalog styles", cssPath)
+		}
+	}
+
+	// Vite manifest metadata must not be exposed publicly.
+	viteRec := httptest.NewRecorder()
+	h.ServeHTTP(viteRec, httptest.NewRequest(http.MethodGet, "/assets/public/.vite/manifest.json", nil))
+	if viteRec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for public .vite manifest, got %d", viteRec.Code)
+	}
+
+	// Health probe must succeed during maintenance mode.
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		hRec := httptest.NewRecorder()
+		h.ServeHTTP(hRec, httptest.NewRequest(method, "/healthz", nil))
+		if hRec.Code != http.StatusOK || hRec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("%s /healthz unexpected response: %d cc=%q", method, hRec.Code, hRec.Header().Get("Cache-Control"))
+		}
+		if method == http.MethodHead && hRec.Body.Len() != 0 {
+			t.Fatalf("HEAD /healthz expected empty body, got %d bytes", hRec.Body.Len())
+		}
 	}
 
 	// Default maintenance mode blocks public routes, RSS, media, decoys, and HEAD requests cleanly.
@@ -107,6 +146,9 @@ func TestMaintenanceHiddenRoutesAndAdminIsolation(t *testing.T) {
 			}
 			if method == http.MethodHead && rec.Body.Len() != 0 {
 				t.Fatalf("HEAD %s expected empty body, got %d bytes", p, rec.Body.Len())
+			}
+			if method == http.MethodGet && (!strings.Contains(rec.Body.String(), "/assets/public/"+h.publicManifest.EntryJS) || !strings.Contains(rec.Body.String(), "/assets/public/"+h.publicManifest.EntryCSS[0])) {
+				t.Fatalf("%s %s missing hashed public asset references", method, p)
 			}
 		}
 	}
@@ -146,6 +188,9 @@ func TestMaintenanceHiddenRoutesAndAdminIsolation(t *testing.T) {
 	if strings.Contains(loginGetRec.Body.String(), h.manifest.EntryJS) {
 		t.Fatalf("SSR login page loaded admin JS bundle before login")
 	}
+	if !strings.Contains(loginGetRec.Body.String(), "/assets/public/"+h.publicManifest.EntryJS) || !strings.Contains(loginGetRec.Body.String(), "/assets/public/"+h.publicManifest.EntryCSS[0]) {
+		t.Fatalf("SSR login page missing hashed public asset references")
+	}
 
 	// Perform real SSR login.
 	form := url.Values{"username": {"evan"}, "password": {"wolves-pass-123"}}
@@ -178,6 +223,9 @@ func TestMaintenanceHiddenRoutesAndAdminIsolation(t *testing.T) {
 	h.ServeHTTP(authedAssetRec, authedAssetReq)
 	if authedAssetRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for authed admin asset, got %d", authedAssetRec.Code)
+	}
+	if cc := authedAssetRec.Header().Get("Cache-Control"); cc != "private, max-age=31536000, immutable" {
+		t.Fatalf("unexpected Cache-Control for admin asset: %q", cc)
 	}
 
 	// Owner bypasses maintenance on `/`.

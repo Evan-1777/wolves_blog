@@ -212,6 +212,47 @@ describe("prepareUploadFile", () => {
       revokeObjectURL: vi.fn(),
     });
     expect(await prepareUploadFile(file)).toBe(file);
+
+    vi.restoreAllMocks();
+    class FailingImageWithErrorEvent {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      complete = false;
+      naturalWidth = 0;
+      naturalHeight = 0;
+      decoding = "auto";
+      set src(_value: string) {
+        queueMicrotask(() => this.onerror?.());
+      }
+      decode() {
+        return Promise.reject(new Error("decode failed"));
+      }
+    }
+    const rejections: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      rejections.push(reason);
+    };
+    const nodeProc = (globalThis as unknown as {
+      process?: {
+        on: (event: string, listener: (reason: unknown) => void) => void;
+        off: (event: string, listener: (reason: unknown) => void) => void;
+      };
+    }).process;
+    nodeProc?.on("unhandledRejection", onUnhandled);
+    try {
+      vi.stubGlobal("createImageBitmap", vi.fn().mockRejectedValue(new Error("bad image")));
+      vi.stubGlobal("Image", FailingImageWithErrorEvent);
+      vi.stubGlobal("URL", {
+        ...URL,
+        createObjectURL: vi.fn(() => "blob:fake"),
+        revokeObjectURL: vi.fn(),
+      });
+      expect(await prepareUploadFile(file)).toBe(file);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(rejections).toHaveLength(0);
+    } finally {
+      nodeProc?.off("unhandledRejection", onUnhandled);
+    }
   });
 
   it("uploads the processed file once through the single FormData file field and retries cleanly", async () => {

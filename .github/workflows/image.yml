@@ -78,7 +78,7 @@ jobs:
             -e ADMIN_PASS="ci-smoke-pass" \
             wolves_blog:ci-smoke
           for i in $(seq 1 30); do
-            if curl -sf -o /dev/null http://127.0.0.1:18080/assets/public/public.css; then break; fi
+            if curl -sf -o /dev/null http://127.0.0.1:18080/healthz; then break; fi
             sleep 0.3
           done
           CSRF=$(curl -sf -c /tmp/ci-cookies.txt -H "Origin: http://127.0.0.1:18080" -H "Content-Type: application/json" \
@@ -97,10 +97,18 @@ jobs:
             -e DATA_DIR="/data" \
             wolves_blog:ci-smoke
           for i in $(seq 1 30); do
-            if curl -sf -o /dev/null http://127.0.0.1:18080/assets/public/public.css; then break; fi
+            if curl -sf -o /dev/null http://127.0.0.1:18080/healthz; then break; fi
             sleep 0.3
           done
-          curl -s http://127.0.0.1:18080/ | grep -q "CI容器持久化校验"
+          HTML="$(curl -sf http://127.0.0.1:18080/ || curl -s http://127.0.0.1:18080/)"
+          printf '%s' "$HTML" | grep -q "CI容器持久化校验"
+          CSS_PATH="$(printf '%s' "$HTML" | sed -n 's/.*<link rel="stylesheet" href="\(\/assets\/public\/[^"]*\.css\)".*/\1/p' | head -n1)"
+          test -n "$CSS_PATH"
+          CSS_HEADERS="$(curl -sf -D - -o /tmp/ci-public.css "http://127.0.0.1:18080${CSS_PATH}")"
+          printf '%s' "$CSS_HEADERS" | grep -qiE '^cache-control:.*immutable'
+          grep -q '\.catalog-head' /tmp/ci-public.css
+          grep -q '\.bookplate' /tmp/ci-public.css
+          rm -f /tmp/ci-public.css
           docker stop smoke-b && docker rm smoke-b
           sudo rm -rf "$SMOKE_DATA" /tmp/ci-cookies.txt
 

@@ -22,17 +22,18 @@ import (
 
 // Handler serves public pages, hidden login, protected admin shell/APIs, and maintenance enforcement.
 type Handler struct {
-	cfg      config.Config
-	store    *store.Store
-	auth     *auth.Service
-	media    *media.Service
-	posts    *posts.Service
-	portal   *portal.Service
-	search   *search.Service
-	views    *viewTracker
-	publicFS fs.FS
-	adminFS  fs.FS
-	manifest AdminManifest
+	cfg            config.Config
+	store          *store.Store
+	auth           *auth.Service
+	media          *media.Service
+	posts          *posts.Service
+	portal         *portal.Service
+	search         *search.Service
+	views          *viewTracker
+	publicFS       fs.FS
+	adminFS        fs.FS
+	publicManifest ViteManifest
+	manifest       ViteManifest
 }
 
 // NewHandler wires HTTP routing, embedded static asset filesystems, and Vite manifest resolution.
@@ -45,22 +46,27 @@ func NewHandler(cfg config.Config, st *store.Store, authSvc *auth.Service, media
 	if err != nil {
 		return nil, err
 	}
-	manifest, err := LoadAdminManifest(admFS)
+	publicManifest, err := LoadViteManifest(pubFS)
+	if err != nil {
+		return nil, err
+	}
+	manifest, err := LoadViteManifest(admFS)
 	if err != nil {
 		return nil, err
 	}
 	return &Handler{
-		cfg:      cfg,
-		store:    st,
-		auth:     authSvc,
-		media:    mediaSvc,
-		posts:    postsSvc,
-		portal:   portalSvc,
-		search:   searchSvc,
-		views:    newViewTracker(authSvc.Now),
-		publicFS: pubFS,
-		adminFS:  admFS,
-		manifest: manifest,
+		cfg:            cfg,
+		store:          st,
+		auth:           authSvc,
+		media:          mediaSvc,
+		posts:          postsSvc,
+		portal:         portalSvc,
+		search:         searchSvc,
+		views:          newViewTracker(authSvc.Now),
+		publicFS:       pubFS,
+		adminFS:        admFS,
+		publicManifest: publicManifest,
+		manifest:       manifest,
 	}, nil
 }
 
@@ -72,6 +78,21 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Preserve distinguishing {LOGIN_PATH} from {LOGIN_PATH}/ cleanly.
 	rawPath := r.URL.Path
+
+	// Lightweight liveness probe available even in maintenance mode.
+	if rawPath == "/healthz" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		setNoStore(w)
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		if r.Method == http.MethodHead {
+			return
+		}
+		_, _ = w.Write([]byte("ok\n"))
+		return
+	}
 
 	var sess auth.Session
 	var isOwner bool
@@ -85,7 +106,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// 1. Data-free public shell assets (contains zero admin code or LOGIN_PATH).
 	if strings.HasPrefix(rawPath, "/assets/public/") {
-		h.serveStaticFS(w, r, h.publicFS, strings.TrimPrefix(rawPath, "/assets/public/"))
+		assetPath := strings.TrimPrefix(rawPath, "/assets/public/")
+		if strings.HasPrefix(assetPath, ".vite") {
+			http.NotFound(w, r)
+			return
+		}
+		h.serveStaticFS(w, r, h.publicFS, assetPath, true)
 		return
 	}
 
@@ -197,7 +223,7 @@ func (h *Handler) handleAdminNamespace(w http.ResponseWriter, r *http.Request, s
 			http.NotFound(w, r)
 			return
 		}
-		h.serveStaticFS(w, r, h.adminFS, assetPath)
+		h.serveStaticFS(w, r, h.adminFS, assetPath, false)
 		return
 	}
 
@@ -258,7 +284,7 @@ func (h *Handler) handleSSRLogin(w http.ResponseWriter, r *http.Request, isOwner
 		if r.Method == http.MethodHead {
 			return
 		}
-		_ = renderLogin(w, loginPageData{
+		_ = h.renderLoginPage(w, loginPageData{
 			Title:  settings.SiteTitle,
 			Action: h.cfg.LoginPath,
 		})
@@ -269,7 +295,7 @@ func (h *Handler) handleSSRLogin(w http.ResponseWriter, r *http.Request, isOwner
 		}
 		if err := r.ParseForm(); err != nil {
 			w.WriteHeader(http.StatusBadRequest)
-			_ = renderLogin(w, loginPageData{Title: settings.SiteTitle, Action: h.cfg.LoginPath, ErrorMsg: "请求格式错误"})
+			_ = h.renderLoginPage(w, loginPageData{Title: settings.SiteTitle, Action: h.cfg.LoginPath, ErrorMsg: "请求格式错误"})
 			return
 		}
 		username := r.FormValue("username")
@@ -282,7 +308,7 @@ func (h *Handler) handleSSRLogin(w http.ResponseWriter, r *http.Request, isOwner
 				w.Header().Set("Retry-After", strconv.Itoa(secs))
 				w.Header().Set("Content-Type", "text/html; charset=utf-8")
 				w.WriteHeader(http.StatusTooManyRequests)
-				_ = renderLogin(w, loginPageData{
+				_ = h.renderLoginPage(w, loginPageData{
 					Title:    settings.SiteTitle,
 					Action:   h.cfg.LoginPath,
 					Username: username,
@@ -292,7 +318,7 @@ func (h *Handler) handleSSRLogin(w http.ResponseWriter, r *http.Request, isOwner
 			}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusUnauthorized)
-			_ = renderLogin(w, loginPageData{
+			_ = h.renderLoginPage(w, loginPageData{
 				Title:    settings.SiteTitle,
 				Action:   h.cfg.LoginPath,
 				Username: username,
@@ -425,6 +451,12 @@ func (h *Handler) handleAdminAPI(w http.ResponseWriter, r *http.Request, sub str
 	}
 }
 
+func (h *Handler) renderLoginPage(w http.ResponseWriter, d loginPageData) error {
+	d.PublicJS = h.publicManifest.EntryJS
+	d.PublicCSS = h.publicManifest.EntryCSS
+	return renderLogin(w, d)
+}
+
 func (h *Handler) serveMaintenance(w http.ResponseWriter, r *http.Request, settings SiteSettings) {
 	setNoStore(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -432,7 +464,11 @@ func (h *Handler) serveMaintenance(w http.ResponseWriter, r *http.Request, setti
 	if r.Method == http.MethodHead {
 		return
 	}
-	_ = renderMaintenance(w, maintenancePageData{Settings: settings})
+	_ = renderMaintenance(w, maintenancePageData{
+		Settings:  settings,
+		PublicJS:  h.publicManifest.EntryJS,
+		PublicCSS: h.publicManifest.EntryCSS,
+	})
 }
 
 func (h *Handler) serveNotFound(w http.ResponseWriter, r *http.Request, settings SiteSettings) {
@@ -452,6 +488,8 @@ func (h *Handler) serveNotFound(w http.ResponseWriter, r *http.Request, settings
 			BodyHTML:  body,
 			FeedURL:   h.cfg.SiteURL + "/rss.xml",
 			NavPages:  navPages,
+			PublicJS:  h.publicManifest.EntryJS,
+			PublicCSS: h.publicManifest.EntryCSS,
 		})
 		return
 	}
@@ -468,16 +506,18 @@ func (h *Handler) serveNotFound(w http.ResponseWriter, r *http.Request, settings
 		ShowMemos: requestShowMemos(r, settings),
 		BodyHTML:  body,
 		FeedURL:   h.cfg.SiteURL + "/rss.xml",
+		PublicJS:  h.publicManifest.EntryJS,
+		PublicCSS: h.publicManifest.EntryCSS,
 	})
 }
 
-func (h *Handler) serveStaticFS(w http.ResponseWriter, r *http.Request, fsys fs.FS, rel string) {
+func (h *Handler) serveStaticFS(w http.ResponseWriter, r *http.Request, fsys fs.FS, rel string, isPublic bool) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 	clean := strings.TrimPrefix(path.Clean("/"+rel), "/")
-	if clean == "" || clean == "." || strings.Contains(clean, "..") {
+	if clean == "" || clean == "." || strings.Contains(clean, "..") || clean == ".vite" || strings.HasPrefix(clean, ".vite/") {
 		http.NotFound(w, r)
 		return
 	}
@@ -485,6 +525,13 @@ func (h *Handler) serveStaticFS(w http.ResponseWriter, r *http.Request, fsys fs.
 	if err != nil || info.IsDir() {
 		http.NotFound(w, r)
 		return
+	}
+	if strings.HasPrefix(clean, "assets/") {
+		if isPublic {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		}
 	}
 	http.ServeFileFS(w, r, fsys, clean)
 }

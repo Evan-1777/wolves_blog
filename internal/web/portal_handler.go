@@ -495,6 +495,9 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 			cv.ShowMemos = showMemos && boolFromMap(c.Config, "showMemos", true)
 			cv.ShowTags = boolFromMap(c.Config, "showTags", true)
 			cv.ShowViews = boolFromMap(c.Config, "showViews", true)
+			if !cv.ShowPosts && !cv.ShowMemos && !cv.ShowTags && !cv.ShowViews {
+				continue
+			}
 		}
 		cardViews = append(cardViews, cv)
 	}
@@ -517,6 +520,8 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 
 func (h *Handler) renderPublicPage(w http.ResponseWriter, r *http.Request, d pageShellData) {
 	d.ShowMemos = requestShowMemos(r, d.Settings)
+	d.PublicJS = h.publicManifest.EntryJS
+	d.PublicCSS = h.publicManifest.EntryCSS
 	if h.portal != nil {
 		d.NavPages, _ = h.portal.ListPages(r.Context(), true)
 	}

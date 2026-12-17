@@ -174,4 +174,49 @@ describe("SettingsPage visitor visibility and display controls", () => {
     await waitFor(() => expect(onToast).toHaveBeenCalledWith("设置已保存（公开中）"));
     await waitFor(() => expect(screen.getByRole("button", { name: "保存设置" })).toBeDisabled());
   });
+
+  it("preserves in-flight user edits when a save response returns", async () => {
+    const initial = makeSettings();
+    let releaseSave: ((res: Response) => void) | undefined;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.endsWith("/api/settings") && method === "GET") {
+        return Promise.resolve(jsonResponse(initial));
+      }
+      return new Promise<Response>((resolve) => {
+        releaseSave = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const onToast = vi.fn();
+
+    render(<SettingsPage onUnauthorized={vi.fn()} onToast={onToast} />);
+    const titleInput = (await screen.findByLabelText("站点名称")) as HTMLInputElement;
+    const subtitleInput = screen.getByLabelText("站点副标题") as HTMLInputElement;
+
+    fireEvent.change(titleInput, { target: { value: "Wolves V1" } });
+    fireEvent.click(screen.getByRole("button", { name: "保存设置" }));
+    await waitFor(() => expect(releaseSave).toBeDefined());
+
+    // Edit another field and also refine title while the first PUT is still in flight.
+    fireEvent.change(subtitleInput, { target: { value: "保存期间新副标题" } });
+    fireEvent.change(titleInput, { target: { value: "Wolves V2" } });
+
+    releaseSave?.(
+      jsonResponse({
+        ...initial,
+        siteTitle: "Wolves V1",
+        showMemos: false,
+        updatedAt: "2026-12-17T03:00:00Z",
+      })
+    );
+
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith("设置已保存（公开中）"));
+    expect(titleInput.value).toBe("Wolves V2");
+    expect(subtitleInput.value).toBe("保存期间新副标题");
+    // Unedited fields adopt the latest server state, and save remains enabled for pending edits.
+    expect(screen.getByRole("switch", { name: "向访客展示短记" })).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("button", { name: "保存设置" })).toBeEnabled();
+  });
 });
