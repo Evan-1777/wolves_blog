@@ -1,6 +1,7 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { Copy, Trash2, Upload } from "lucide-react";
 import { ApiError, UnauthorizedError, apiFetch } from "../api";
+import { prepareUploadFile } from "../imageUpload";
 import { Modal } from "../components/Modal";
 
 export interface MediaRef {
@@ -29,8 +30,9 @@ function formatSize(bytes: number): string {
 }
 
 export async function uploadMediaFile(file: File): Promise<MediaItem> {
+  const prepared = await prepareUploadFile(file);
   const fd = new FormData();
-  fd.append("file", file);
+  fd.append("file", prepared);
   return apiFetch<MediaItem>("/media", { method: "POST", body: fd });
 }
 

@@ -227,7 +227,7 @@ var (
   </div>
   {{else}}
   <div class="empty">
-    <p>首页卡片暂未展示，可前往博客或归档浏览文章。</p>
+    <p>首页卡片暂未展示，可前往博客浏览文章。</p>
     <p><a class="secondary" href="/blog">进入博客</a></p>
   </div>
   {{end}}

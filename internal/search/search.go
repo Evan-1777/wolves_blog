@@ -229,7 +229,7 @@ func (s *Service) SyncDocTx(ctx context.Context, tx *sql.Tx, sourceType string, 
 }
 
 // Query searches public indexed content splitting on whitespace and combining FTS5 trigram (>=3 runes) with instr (<3 runes).
-func (s *Service) Query(ctx context.Context, rawQuery string, limit, offset int) ([]Hit, int, error) {
+func (s *Service) Query(ctx context.Context, rawQuery string, limit, offset int, includeMemos bool) ([]Hit, int, error) {
 	tokens := parseTokens(rawQuery)
 	if len(tokens) == 0 {
 		return []Hit{}, 0, nil
@@ -239,11 +239,14 @@ func (s *Service) Query(ctx context.Context, rawQuery string, limit, offset int)
 	}
 	offset = max(0, offset)
 
-	conds := []string{`(
-		(d.source_type = 'post' AND EXISTS (SELECT 1 FROM posts p WHERE p.id = d.source_id AND p.visibility = 'public'))
-		OR (d.source_type = 'memo' AND EXISTS (SELECT 1 FROM memos m WHERE m.id = d.source_id AND m.is_public = 1))
-		OR (d.source_type = 'page' AND EXISTS (SELECT 1 FROM pages pg WHERE pg.id = d.source_id AND pg.is_public = 1))
-	)`}
+	visible := []string{
+		`(d.source_type = 'post' AND EXISTS (SELECT 1 FROM posts p WHERE p.id = d.source_id AND p.visibility = 'public'))`,
+		`(d.source_type = 'page' AND EXISTS (SELECT 1 FROM pages pg WHERE pg.id = d.source_id AND pg.is_public = 1))`,
+	}
+	if includeMemos {
+		visible = append(visible, `(d.source_type = 'memo' AND EXISTS (SELECT 1 FROM memos m WHERE m.id = d.source_id AND m.is_public = 1))`)
+	}
+	conds := []string{"(" + strings.Join(visible, " OR ") + ")"}
 	var args []any
 
 	for _, tok := range tokens {

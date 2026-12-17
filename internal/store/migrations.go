@@ -262,6 +262,14 @@ var defaultMigrations = []Migration{
 			return nil
 		},
 	},
+	{
+		Version: 6,
+		Name:    "memo_visibility_setting",
+		Up: func(tx *sql.Tx) error {
+			_, err := tx.Exec(`ALTER TABLE site_settings ADD COLUMN show_memos INTEGER NOT NULL DEFAULT 1`)
+			return err
+		},
+	},
 }
 
 // Migrate applies all pending built-in migrations cleanly.

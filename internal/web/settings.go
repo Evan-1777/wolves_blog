@@ -27,6 +27,7 @@ type SiteSettings struct {
 	MaintenanceContact string `json:"maintenanceContact"`
 	CodeWrap           bool   `json:"codeWrap"`
 	PageScale          int    `json:"pageScale"`
+	ShowMemos          bool   `json:"showMemos"`
 	UpdatedAt          string `json:"updatedAt"`
 }
 
@@ -48,6 +49,7 @@ type settingsPatch struct {
 	MaintenanceContact *string `json:"maintenanceContact"`
 	CodeWrap           *bool   `json:"codeWrap"`
 	PageScale          *int    `json:"pageScale"`
+	ShowMemos          *bool   `json:"showMemos"`
 }
 
 // ValidateMaintenanceContact ensures contact is empty or an https / mailto URI.
@@ -83,20 +85,21 @@ func ValidateMaintenanceContact(raw string) (string, error) {
 // GetSettings loads the current site_settings singleton.
 func GetSettings(ctx context.Context, st *store.Store) (SiteSettings, error) {
 	var out SiteSettings
-	var isOpen, codeWrap int
+	var isOpen, codeWrap, showMemos int
 	err := st.DB().QueryRowContext(ctx, `
 		SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note,
-		       maintenance_contact, code_wrap, page_scale, updated_at
+		       maintenance_contact, code_wrap, page_scale, show_memos, updated_at
 		FROM site_settings WHERE id = 1
 	`).Scan(
 		&isOpen, &out.SiteTitle, &out.SiteSubtitle, &out.MaintenanceTitle, &out.MaintenanceNote,
-		&out.MaintenanceContact, &codeWrap, &out.PageScale, &out.UpdatedAt,
+		&out.MaintenanceContact, &codeWrap, &out.PageScale, &showMemos, &out.UpdatedAt,
 	)
 	if err != nil {
 		return SiteSettings{}, err
 	}
 	out.IsOpen = isOpen != 0
 	out.CodeWrap = codeWrap != 0
+	out.ShowMemos = showMemos != 0
 	return out, nil
 }
 
@@ -110,6 +113,7 @@ func UpdateSettings(ctx context.Context, st *store.Store, in SiteSettings) (Site
 		MaintenanceNote:    &in.MaintenanceNote,
 		MaintenanceContact: &in.MaintenanceContact,
 		CodeWrap:           &in.CodeWrap,
+		ShowMemos:          &in.ShowMemos,
 	}
 	if in.PageScale != 0 {
 		patch.PageScale = &in.PageScale
@@ -140,19 +144,20 @@ func applySettingsPatch(ctx context.Context, st *store.Store, patch settingsPatc
 	now := time.Now().UTC().Format(time.RFC3339)
 	var out SiteSettings
 	err := st.WriteTx(ctx, func(tx *sql.Tx) error {
-		var isOpen, codeWrap int
+		var isOpen, codeWrap, showMemos int
 		if err := tx.QueryRowContext(ctx, `
 			SELECT is_open, site_title, site_subtitle, maintenance_title, maintenance_note,
-			       maintenance_contact, code_wrap, page_scale, updated_at
+			       maintenance_contact, code_wrap, page_scale, show_memos, updated_at
 			FROM site_settings WHERE id = 1
 		`).Scan(
 			&isOpen, &out.SiteTitle, &out.SiteSubtitle, &out.MaintenanceTitle, &out.MaintenanceNote,
-			&out.MaintenanceContact, &codeWrap, &out.PageScale, &out.UpdatedAt,
+			&out.MaintenanceContact, &codeWrap, &out.PageScale, &showMemos, &out.UpdatedAt,
 		); err != nil {
 			return err
 		}
 		out.IsOpen = isOpen != 0
 		out.CodeWrap = codeWrap != 0
+		out.ShowMemos = showMemos != 0
 
 		if patch.IsOpen != nil {
 			out.IsOpen = *patch.IsOpen
@@ -184,6 +189,9 @@ func applySettingsPatch(ctx context.Context, st *store.Store, patch settingsPatc
 		if patch.PageScale != nil {
 			out.PageScale = *patch.PageScale
 		}
+		if patch.ShowMemos != nil {
+			out.ShowMemos = *patch.ShowMemos
+		}
 		out.UpdatedAt = now
 
 		isOpenInt := 0
@@ -194,13 +202,17 @@ func applySettingsPatch(ctx context.Context, st *store.Store, patch settingsPatc
 		if out.CodeWrap {
 			codeWrapInt = 1
 		}
+		showMemosInt := 0
+		if out.ShowMemos {
+			showMemosInt = 1
+		}
 		_, err := tx.ExecContext(ctx, `
 			UPDATE site_settings
 			SET is_open = ?, site_title = ?, site_subtitle = ?, maintenance_title = ?,
-			    maintenance_note = ?, maintenance_contact = ?, code_wrap = ?, page_scale = ?, updated_at = ?
+			    maintenance_note = ?, maintenance_contact = ?, code_wrap = ?, page_scale = ?, show_memos = ?, updated_at = ?
 			WHERE id = 1
 		`, isOpenInt, out.SiteTitle, out.SiteSubtitle, out.MaintenanceTitle,
-			out.MaintenanceNote, out.MaintenanceContact, codeWrapInt, out.PageScale, now)
+			out.MaintenanceNote, out.MaintenanceContact, codeWrapInt, out.PageScale, showMemosInt, now)
 		return err
 	})
 	if err != nil {

@@ -295,6 +295,10 @@ func (h *Handler) serveMemos(w http.ResponseWriter, r *http.Request, settings Si
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if !requestShowMemos(r, settings) {
+		h.serveNotFound(w, r, settings)
+		return
+	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 {
 		page = 1
@@ -398,9 +402,13 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 		return
 	}
 
+	showMemos := requestShowMemos(r, settings)
 	pubPosts, _, _ := h.posts.ListPublic(r.Context(), posts.ListFilter{Limit: 20})
 	pubTags, _ := h.posts.ListPublicTags(r.Context())
-	pubMemos, _, _ := h.portal.ListMemos(r.Context(), true, 10, 0)
+	var pubMemos []portal.Memo
+	if showMemos {
+		pubMemos, _, _ = h.portal.ListMemos(r.Context(), true, 10, 0)
+	}
 	pubProjects, _ := h.portal.ListProjects(r.Context(), true)
 	stats, _ := h.portal.GetStats(r.Context())
 
@@ -448,6 +456,9 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 				cv.Tags = pubTags
 			}
 		case "memos":
+			if !showMemos {
+				continue
+			}
 			limit := 4
 			if l, ok := asInt64(c.Config["limit"]); ok && l > 0 {
 				limit = int(l)
@@ -481,7 +492,7 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 			}
 		case "stats":
 			cv.ShowPosts = boolFromMap(c.Config, "showPosts", true)
-			cv.ShowMemos = boolFromMap(c.Config, "showMemos", true)
+			cv.ShowMemos = showMemos && boolFromMap(c.Config, "showMemos", true)
 			cv.ShowTags = boolFromMap(c.Config, "showTags", true)
 			cv.ShowViews = boolFromMap(c.Config, "showViews", true)
 		}
@@ -505,6 +516,7 @@ func (h *Handler) serveBentoHome(w http.ResponseWriter, r *http.Request, setting
 }
 
 func (h *Handler) renderPublicPage(w http.ResponseWriter, r *http.Request, d pageShellData) {
+	d.ShowMemos = requestShowMemos(r, d.Settings)
 	if h.portal != nil {
 		d.NavPages, _ = h.portal.ListPages(r.Context(), true)
 	}

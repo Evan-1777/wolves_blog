@@ -55,7 +55,7 @@ func TestSearchTrigramShortWordsMultiTermAndVisibilitySync(t *testing.T) {
 	portalSvc.SetSearchSyncHook(searchSvc.SyncDocTx)
 
 	// Empty query does not scan or return items.
-	if hits, total, err := searchSvc.Query(context.Background(), "   ", 10, 0); err != nil || total != 0 || len(hits) != 0 {
+	if hits, total, err := searchSvc.Query(context.Background(), "   ", 10, 0, true); err != nil || total != 0 || len(hits) != 0 {
 		t.Fatalf("expected empty result for blank query")
 	}
 
@@ -69,7 +69,7 @@ func TestSearchTrigramShortWordsMultiTermAndVisibilitySync(t *testing.T) {
 		`"C++"`,
 	}
 	for _, q := range queries {
-		hits, total, err := searchSvc.Query(context.Background(), q, 10, 0)
+		hits, total, err := searchSvc.Query(context.Background(), q, 10, 0, true)
 		if err != nil || total != 1 || len(hits) != 1 || hits[0].Title != p1.Title {
 			t.Fatalf("query %q failed: total=%d hits=%+v err=%v", q, total, hits, err)
 		}
@@ -80,7 +80,7 @@ func TestSearchTrigramShortWordsMultiTermAndVisibilitySync(t *testing.T) {
 		_, _ = tx.Exec(`DELETE FROM search_docs WHERE doc_key = 'post:1'`)
 		return errors.New("rollback test")
 	})
-	if _, total, _ := searchSvc.Query(context.Background(), "博客 迁移", 10, 0); total != 1 {
+	if _, total, _ := searchSvc.Query(context.Background(), "博客 迁移", 10, 0, true); total != 1 {
 		t.Fatalf("rolled-back tx altered index")
 	}
 
@@ -89,11 +89,14 @@ func TestSearchTrigramShortWordsMultiTermAndVisibilitySync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create memo: %v", err)
 	}
-	if _, total, _ := searchSvc.Query(context.Background(), "工具箱", 10, 0); total != 1 {
+	if _, total, _ := searchSvc.Query(context.Background(), "工具箱", 10, 0, true); total != 1 {
 		t.Fatalf("public memo not indexed")
 	}
+	if _, total, _ := searchSvc.Query(context.Background(), "工具箱", 10, 0, false); total != 0 {
+		t.Fatalf("memo returned when site memos hidden")
+	}
 	_, _ = portalSvc.UpdateMemo(context.Background(), m.ID, portal.MemoInput{BodyMD: "随手记下 Go 工具箱", IsPublic: false})
-	if _, total, _ := searchSvc.Query(context.Background(), "工具箱", 10, 0); total != 0 {
+	if _, total, _ := searchSvc.Query(context.Background(), "工具箱", 10, 0, true); total != 0 {
 		t.Fatalf("hidden memo still searchable")
 	}
 
@@ -109,7 +112,7 @@ func TestSearchTrigramShortWordsMultiTermAndVisibilitySync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update post to password: %v", err)
 	}
-	if _, total, _ := searchSvc.Query(context.Background(), "博客 迁移", 10, 0); total != 0 {
+	if _, total, _ := searchSvc.Query(context.Background(), "博客 迁移", 10, 0, true); total != 0 {
 		t.Fatalf("password post still searchable")
 	}
 }

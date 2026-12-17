@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -80,6 +81,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			isOwner = true
 		}
 	}
+	r = r.WithContext(context.WithValue(r.Context(), ownerContextKey{}, isOwner))
 
 	// 1. Data-free public shell assets (contains zero admin code or LOGIN_PATH).
 	if strings.HasPrefix(rawPath, "/assets/public/") {
@@ -111,7 +113,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case rawPath == "/blog":
 		h.serveBlogList(w, r, settings, isOwner, "", "")
 	case rawPath == "/archive":
-		h.serveArchive(w, r, settings)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			http.Redirect(w, r, "/blog", http.StatusMovedPermanently)
+			return
+		}
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	case rawPath == "/memos":
 		h.serveMemos(w, r, settings)
 	case rawPath == "/projects":
@@ -119,7 +125,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case rawPath == "/search":
 		h.serveSearchPage(w, r, settings)
 	case rawPath == "/api/search":
-		h.handleSearchAPI(w, r)
+		h.handleSearchAPI(w, r, settings)
 	case rawPath == "/rss.xml":
 		h.serveRSS(w, r, settings)
 	case rawPath == "/api/views":
@@ -147,6 +153,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.serveNotFound(w, r, settings)
 	}
+}
+
+type ownerContextKey struct{}
+
+func requestIsOwner(r *http.Request) bool {
+	owner, _ := r.Context().Value(ownerContextKey{}).(bool)
+	return owner
+}
+
+func requestShowMemos(r *http.Request, settings SiteSettings) bool {
+	return settings.ShowMemos || requestIsOwner(r)
 }
 
 func (h *Handler) matchesLoginNamespace(rawPath string) bool {
@@ -429,11 +446,12 @@ func (h *Handler) serveNotFound(w http.ResponseWriter, r *http.Request, settings
 		}
 		body := template.HTML(`<section class="wrap page"><div class="empty"><h1>404</h1><p>页面不存在或已移除。</p><p><a class="secondary" href="/">返回首页</a></p></div></section>`)
 		_ = renderPublicShell(w, pageShellData{
-			Title:    "未找到页面 - " + settings.SiteTitle,
-			Settings: settings,
-			BodyHTML: body,
-			FeedURL:  h.cfg.SiteURL + "/rss.xml",
-			NavPages: navPages,
+			Title:     "未找到页面 - " + settings.SiteTitle,
+			Settings:  settings,
+			ShowMemos: requestShowMemos(r, settings),
+			BodyHTML:  body,
+			FeedURL:   h.cfg.SiteURL + "/rss.xml",
+			NavPages:  navPages,
 		})
 		return
 	}
@@ -445,10 +463,11 @@ func (h *Handler) serveNotFound(w http.ResponseWriter, r *http.Request, settings
 	}
 	body := template.HTML(`<section class="wrap page"><div class="empty"><h1>404</h1><p>页面不存在或已移除。</p><p><a class="secondary" href="/">返回首页</a></p></div></section>`)
 	_ = renderPublicShell(w, pageShellData{
-		Title:    "未找到页面 - " + settings.SiteTitle,
-		Settings: settings,
-		BodyHTML: body,
-		FeedURL:  h.cfg.SiteURL + "/rss.xml",
+		Title:     "未找到页面 - " + settings.SiteTitle,
+		Settings:  settings,
+		ShowMemos: requestShowMemos(r, settings),
+		BodyHTML:  body,
+		FeedURL:   h.cfg.SiteURL + "/rss.xml",
 	})
 }
 

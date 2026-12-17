@@ -93,11 +93,6 @@ type ListFilter struct {
 	Offset       int
 }
 
-type ArchiveGroup struct {
-	YearMonth string
-	Posts     []Post
-}
-
 type SyncSearchHook func(ctx context.Context, tx *sql.Tx, sourceType string, sourceID int64) error
 
 // Service manages posts, categories, tags, revisions, and single-post password grants.
@@ -609,38 +604,6 @@ func (s *Service) listTags(ctx context.Context, includePrivate bool) ([]Tag, err
 		out = append(out, tg)
 	}
 	return out, rows.Err()
-}
-
-// ListArchive groups public posts by year-month using the specified location.
-func (s *Service) ListArchive(ctx context.Context, loc *time.Location) ([]ArchiveGroup, error) {
-	if loc == nil {
-		loc = time.UTC
-	}
-	items, _, err := s.ListPublic(ctx, ListFilter{Limit: 1000})
-	if err != nil {
-		return nil, err
-	}
-	var groups []ArchiveGroup
-	idx := make(map[string]int)
-	for _, p := range items {
-		tsStr := p.CreatedAt
-		if p.PublishedAt != nil && *p.PublishedAt != "" {
-			tsStr = *p.PublishedAt
-		}
-		t, err := time.Parse(time.RFC3339, tsStr)
-		if err != nil {
-			t = time.Now().UTC()
-		}
-		ym := t.In(loc).Format("2006-01")
-		pos, ok := idx[ym]
-		if !ok {
-			pos = len(groups)
-			idx[ym] = pos
-			groups = append(groups, ArchiveGroup{YearMonth: ym})
-		}
-		groups[pos].Posts = append(groups[pos].Posts, p)
-	}
-	return groups, nil
 }
 
 // UnlockPost verifies the password for a password-protected post and issues a scoped grant.

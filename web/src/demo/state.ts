@@ -1,4 +1,4 @@
-export const defaults = { scale: 100, codeWrap: true };
+export const defaults = { scale: 100, codeWrap: true, showMemos: true };
 export const articleCode = 'sqlite3 data/blog.db "VACUUM INTO \'backup/blog.db\'"\nrsync -a --checksum --relative ./data/uploads/ ./backup/blog.db archive:/volumes/snapshots/wolves/weekly/';
 export const original = {
   title: "冬天的木屋，和明年的计划",
@@ -9,7 +9,7 @@ export const settingsKey = "wolves.demo.display";
 export const draftKey = "wolves.demo.draft";
 
 export function readSettings(): typeof defaults {
-  return JSON.parse(localStorage.getItem(settingsKey) ?? "null") ?? defaults;
+  return { ...defaults, ...JSON.parse(localStorage.getItem(settingsKey) ?? "null") };
 }
 
 export function readDraft(): typeof original {

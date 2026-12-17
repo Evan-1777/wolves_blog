@@ -23,6 +23,7 @@ type pageShellData struct {
 	Description string
 	ActiveNav   string
 	Settings    SiteSettings
+	ShowMemos   bool
 	BodyHTML    template.HTML
 	FeedURL     string
 	NavPages    []portal.Page
@@ -65,8 +66,7 @@ var (
   <nav data-site-nav aria-label="主导航">
     <a href="/" {{if eq .ActiveNav "home"}}class="current"{{end}}>首页</a>
     <a href="/blog" {{if eq .ActiveNav "blog"}}class="current"{{end}}>博客</a>
-    <a href="/archive" {{if eq .ActiveNav "archive"}}class="current"{{end}}>归档</a>
-    <a href="/memos" {{if eq .ActiveNav "memos"}}class="current"{{end}}>短记</a>
+    {{if .ShowMemos}}<a href="/memos" {{if eq .ActiveNav "memos"}}class="current"{{end}}>短记</a>{{end}}
     <a href="/projects" {{if eq .ActiveNav "projects"}}class="current"{{end}}>作品</a>
     {{range .NavPages}}
     <a href="/pages/{{.Slug}}" {{if eq $.ActiveNav (printf "page:%s" .Slug)}}class="current"{{end}}>{{.Title}}</a>

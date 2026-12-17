@@ -136,7 +136,7 @@ func (s *Service) IsExtraPublic(ctx context.Context, sourceType string, sourceID
 	var q string
 	switch sourceType {
 	case "memo":
-		q = `SELECT COUNT(1) FROM memos WHERE id = ? AND is_public = 1`
+		q = `SELECT COUNT(1) FROM memos m JOIN site_settings s ON s.id = 1 WHERE m.id = ? AND m.is_public = 1 AND s.show_memos = 1`
 	case "page":
 		q = `SELECT COUNT(1) FROM pages WHERE id = ? AND is_public = 1`
 	case "project":

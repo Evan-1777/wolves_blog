@@ -299,6 +299,7 @@ func TestMediaPostsUnlockAndViewDedup(t *testing.T) {
 		IsOpen:           true,
 		SiteTitle:        "Wolves",
 		MaintenanceTitle: "维护中",
+		ShowMemos:        true,
 	}); err != nil {
 		t.Fatalf("open settings: %v", err)
 	}
@@ -518,6 +519,7 @@ func TestSearchRSSExportAndFourStateSecurityMatrix(t *testing.T) {
 		SiteTitle:        "Wolves",
 		SiteSubtitle:     "全栈笔记",
 		MaintenanceTitle: "维护中",
+		ShowMemos:        true,
 	})
 
 	// Upload two files with identical filename "shot.png" + one spaced PDF/TXT "my notes.txt".
@@ -646,7 +648,7 @@ func TestSearchRSSExportAndFourStateSecurityMatrix(t *testing.T) {
 	}
 
 	// Close site for maintenance -> search, API search, conditional RSS all return 503 maintenance HTML.
-	_, _ = UpdateSettings(context.Background(), st, SiteSettings{IsOpen: false, SiteTitle: "Wolves", MaintenanceTitle: "维护中"})
+	_, _ = UpdateSettings(context.Background(), st, SiteSettings{IsOpen: false, SiteTitle: "Wolves", MaintenanceTitle: "维护中", ShowMemos: true})
 	for _, p := range []string{"/search?q=go", "/api/search?q=go", "/rss.xml"} {
 		req := httptest.NewRequest(http.MethodGet, p, nil)
 		req.Header.Set("If-None-Match", `"stale-etag"`)
@@ -675,6 +677,14 @@ func TestSearchRSSExportAndFourStateSecurityMatrix(t *testing.T) {
 		b, _ := io.ReadAll(rc)
 		_ = rc.Close()
 		zipEntries[f.Name] = string(b)
+	}
+
+	var exportedSettings SiteSettings
+	if err := json.Unmarshal([]byte(zipEntries["portal/settings.json"]), &exportedSettings); err != nil {
+		t.Fatalf("decode exported settings: %v", err)
+	}
+	if !exportedSettings.ShowMemos || exportedSettings.IsOpen {
+		t.Fatalf("exported settings mismatch: %+v", exportedSettings)
 	}
 
 	// Verify duplicate media filenames deduplicated by ID and hashes match.

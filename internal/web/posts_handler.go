@@ -219,49 +219,22 @@ func (h *Handler) serveBlogList(w http.ResponseWriter, r *http.Request, settings
 	_ = blogListTmpl.Execute(&buf, blogListViewData{
 		Heading:     heading,
 		ActiveLabel: activeLabel,
-		Posts:       h.toPostSummaries(items),
+		Years:       buildCatalogYears(items, h.cfg.SiteLoc),
 		Categories:  cats,
 		Tags:        tags,
 		CatSlug:     catSlug,
 		TagSlug:     tagSlug,
+		Total:       total,
 		Page:        page,
 		TotalPages:  totalPages,
 		PrevURL:     pageURL(basePath, page-1, totalPages),
 		NextURL:     pageURL(basePath, page+1, totalPages),
+		Bookplate:   bookplateSVG,
 	})
 
 	h.renderPublicPage(w, r, pageShellData{
 		Title:     heading + " - " + settings.SiteTitle,
 		ActiveNav: "blog",
-		Settings:  settings,
-		BodyHTML:  template.HTML(buf.String()),
-		FeedURL:   h.cfg.SiteURL + "/rss.xml",
-	})
-}
-
-func (h *Handler) serveArchive(w http.ResponseWriter, r *http.Request, settings SiteSettings) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	groups, err := h.posts.ListArchive(r.Context(), h.cfg.SiteLoc)
-	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-	var viewGroups []archiveGroupView
-	for _, g := range groups {
-		viewGroups = append(viewGroups, archiveGroupView{
-			YearMonth: g.YearMonth,
-			Posts:     h.toPostSummaries(g.Posts),
-		})
-	}
-	var buf bytes.Buffer
-	_ = archiveTmpl.Execute(&buf, map[string]any{"Groups": viewGroups})
-
-	h.renderPublicPage(w, r, pageShellData{
-		Title:     "归档 - " + settings.SiteTitle,
-		ActiveNav: "archive",
 		Settings:  settings,
 		BodyHTML:  template.HTML(buf.String()),
 		FeedURL:   h.cfg.SiteURL + "/rss.xml",
@@ -401,10 +374,11 @@ func (h *Handler) renderChallenge(w http.ResponseWriter, r *http.Request, settin
 	}
 	// Generic title prevents leaking protected post title in HTML metadata.
 	_ = renderPublicShell(w, pageShellData{
-		Title:    "受保护内容 - " + settings.SiteTitle,
-		Settings: settings,
-		BodyHTML: template.HTML(buf.String()),
-		FeedURL:  h.cfg.SiteURL + "/rss.xml",
+		Title:     "受保护内容 - " + settings.SiteTitle,
+		Settings:  settings,
+		ShowMemos: requestShowMemos(r, settings),
+		BodyHTML:  template.HTML(buf.String()),
+		FeedURL:   h.cfg.SiteURL + "/rss.xml",
 	})
 }
 
@@ -499,19 +473,55 @@ func (h *Handler) toPostSummaries(items []posts.Post) []postSummaryView {
 	return out
 }
 
+func postTimestamp(p posts.Post) string {
+	if p.PublishedAt != nil && *p.PublishedAt != "" {
+		return *p.PublishedAt
+	}
+	return p.CreatedAt
+}
+
 func formatPostDate(p posts.Post, loc *time.Location) string {
 	if loc == nil {
 		loc = time.UTC
 	}
-	raw := p.CreatedAt
-	if p.PublishedAt != nil && *p.PublishedAt != "" {
-		raw = *p.PublishedAt
-	}
+	raw := postTimestamp(p)
 	t, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
 		return raw
 	}
 	return t.In(loc).Format("2006-01-02")
+}
+
+func buildCatalogYears(items []posts.Post, loc *time.Location) []catalogYearView {
+	if loc == nil {
+		loc = time.UTC
+	}
+	years := make([]catalogYearView, 0)
+	index := make(map[string]int)
+	for _, p := range items {
+		raw := postTimestamp(p)
+		year, dateLabel, dateTime := raw, raw, raw
+		if t, err := time.Parse(time.RFC3339, raw); err == nil {
+			local := t.In(loc)
+			year = strconv.Itoa(local.Year())
+			dateLabel = local.Format("01.02")
+			dateTime = local.Format("2006-01-02")
+		}
+		pos, ok := index[year]
+		if !ok {
+			pos = len(years)
+			index[year] = pos
+			years = append(years, catalogYearView{Year: year})
+		}
+		years[pos].Entries = append(years[pos].Entries, catalogEntryView{
+			Title:     p.Title,
+			URL:       "/posts/" + p.Slug,
+			DateLabel: dateLabel,
+			DateTime:  dateTime,
+			Private:   p.Visibility != "public",
+		})
+	}
+	return years
 }
 
 func pageURL(basePath string, page, totalPages int) string {

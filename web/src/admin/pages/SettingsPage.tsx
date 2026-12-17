@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Download, Minus, Plus, RotateCcw, Undo2, WrapText } from "lucide-react";
+import { Download, Minus, PenLine, Plus, RotateCcw, Undo2, WrapText } from "lucide-react";
 import { ApiError, UnauthorizedError, apiFetch, getAdminBase } from "../api";
 
 export interface SiteSettings {
@@ -11,11 +11,34 @@ export interface SiteSettings {
   maintenanceContact: string;
   codeWrap: boolean;
   pageScale: number;
+  showMemos: boolean;
   updatedAt: string;
 }
 
+const editableFields = [
+  "isOpen",
+  "siteTitle",
+  "siteSubtitle",
+  "maintenanceTitle",
+  "maintenanceNote",
+  "maintenanceContact",
+  "codeWrap",
+  "pageScale",
+  "showMemos",
+] as const;
+
 const previewCode = `sqlite3 data/blog.db "VACUUM INTO 'backup/blog.db'"
 rsync -a --checksum --relative ./data/uploads/ ./backup/blog.db archive:/volumes/snapshots/wolves/weekly/`;
+
+function changedFields(next: SiteSettings, saved: SiteSettings): Partial<SiteSettings> {
+  const patch: Partial<SiteSettings> = {};
+  for (const field of editableFields) {
+    if (next[field] !== saved[field]) {
+      Object.assign(patch, { [field]: next[field] });
+    }
+  }
+  return patch;
+}
 
 export function SettingsPage({
   onUnauthorized,
@@ -60,13 +83,15 @@ export function SettingsPage({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form || saving || !dirty) return;
+    if (!form || !saved || saving || !dirty) return;
+    const patch = changedFields(form, saved);
+    if (Object.keys(patch).length === 0) return;
     setSaving(true);
     setSaveError("");
     try {
       const updated = await apiFetch<SiteSettings>("/settings", {
         method: "PUT",
-        body: JSON.stringify(form),
+        body: JSON.stringify(patch),
       });
       setForm(updated);
       setSaved(updated);
@@ -156,6 +181,26 @@ export function SettingsPage({
             </div>
             <div className="display-options">
               <div className="stack display-controls">
+                <div className="stack visibility-control">
+                  <span id="visitor-visibility-heading" className="settings-group-label">
+                    访客可见性
+                  </span>
+                  <div className="row display-switch">
+                    <span id="show-memos-label" className="inline">
+                      <PenLine size={17} />
+                      向访客展示短记
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={form.showMemos}
+                      aria-labelledby="show-memos-label"
+                      onClick={() => setForm({ ...form, showMemos: !form.showMemos })}
+                    >
+                      <span />
+                    </button>
+                  </div>
+                </div>
                 <div className="stack display-slider">
                   <label htmlFor="page-scale">前台页面缩放</label>
                   <div className="row slider-row">
@@ -205,18 +250,26 @@ export function SettingsPage({
                   </button>
                 </div>
               </div>
-              <div className="display-preview" aria-label="显示效果预览">
-                <div
-                  className="prose preview-paper"
-                  data-wrap={form.codeWrap ? "true" : "false"}
-                  style={{ zoom: form.pageScale / 100 }}
-                >
-                  <span className="preview-rubric">阅读预览</span>
-                  <h3>把博客搬回自己的服务器</h3>
-                  <p>一台小主机，一个 SQLite 文件，十二年的文章。这次搬家，我从恢复备份开始。</p>
-                  <pre tabIndex={0}>
-                    <code>{previewCode}</code>
-                  </pre>
+              <div className="display-preview" aria-labelledby="visitor-preview-heading">
+                <h3 id="visitor-preview-heading" className="preview-heading">
+                  访客预览
+                </h3>
+                <div className="preview-paper" data-wrap={form.codeWrap ? "true" : "false"}>
+                  <div className="sample-nav">
+                    <strong>{form.siteTitle.trim() || "Wolves"}</strong>
+                    <span>首页</span>
+                    <span>博客</span>
+                    {form.showMemos && <span className="active">短记</span>}
+                    <span>作品</span>
+                  </div>
+                  <div className="prose specimen" style={{ zoom: form.pageScale / 100 }}>
+                    <span className="preview-rubric">工程实践</span>
+                    <h3>把博客搬回自己的服务器</h3>
+                    <p>一台小主机，一个 SQLite 文件，十二年的文章。这次搬家，我从恢复备份开始。</p>
+                    <pre tabIndex={0}>
+                      <code>{previewCode}</code>
+                    </pre>
+                  </div>
                 </div>
               </div>
             </div>

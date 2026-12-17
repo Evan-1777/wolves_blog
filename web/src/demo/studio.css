@@ -20,18 +20,23 @@ h1, .headline { font: 650 28px/1.45 var(--headline); }
 .options { display: grid; grid-template-columns: minmax(264px, .85fr) minmax(0, 1.15fr); gap: 7%; }
 .options section { min-width: 0; }
 h2 { font: 650 20px/1.45 var(--headline); }
-.caption { margin-top: 32px; }
+.caption { margin-top: 20px; }
+.reading-options { margin-top: 28px; }
 .options label { font-size: 15px; flex-direction: row; align-items: center; }
 output { font-variant-numeric: tabular-nums; font-weight: 550; color: var(--color-accent); }
-.slider { margin: 12px -10px 24px; }
+.slider { margin: 12px -10px 0; }
 .slider input { cursor: pointer; padding: 0; accent-color: var(--color-accent); height: 24px; margin: 0; }
-.line { padding: 24px 0; border-block: 1px solid var(--color-border); }
+.line { padding: 20px 0; border-bottom: 1px solid var(--color-border); }
+.line label { cursor: pointer; min-height: 32px; }
 .line svg { color: var(--color-ink-muted); }
 .line button:hover { opacity: .86; }
 .save { margin-top: 28px; }
 .reset { color: var(--color-ink-muted); font-size: 14px; }
 .feedback { text-align: right; color: var(--color-success); font-size: 14px; margin-top: 8px; }
+.feedback.error { color: var(--color-danger); }
 .paper { background: var(--color-surface); padding: clamp(16px, 2.3vw, 32px); margin-top: 20px; border-radius: 12px; }
+.sample-nav { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--color-border); font-size: 14px; color: var(--color-ink-muted); }
+.sample-nav strong { font: 650 20px/1.25 var(--headline); margin-right: auto; color: var(--color-ink); }
 .specimen .inline { color: var(--color-accent); font-size: 14px; gap: 6px; white-space: nowrap; }
 .specimen .inline svg { stroke-width: 3; }
 .print { width: 40%; max-width: 146px; }
@@ -69,7 +74,7 @@ output { font-variant-numeric: tabular-nums; font-weight: 550; color: var(--colo
   .display { width: calc(100% - 40px); margin: 24px auto; }
   .display > .row:first-child { margin-bottom: 20px; padding-bottom: 12px; }
   .caption { margin-top: 20px; }
-  .slider { margin-bottom: 12px; }
+  .reading-options { margin-top: 16px; }
   .line { padding: 16px 0; }
   .save { margin-top: 20px; }
   .feedback { min-height: 22px; }

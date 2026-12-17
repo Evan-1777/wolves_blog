@@ -17,7 +17,7 @@ var searchPageTmpl = template.Must(template.New("searchPage").Parse(`<section cl
       type="search"
       name="q"
       value="{{.Query}}"
-      placeholder="输入关键词检索文章、短记与独立页..."
+      placeholder="{{if .ShowMemos}}输入关键词检索文章、短记与独立页...{{else}}输入关键词检索文章与独立页...{{end}}"
       aria-label="搜索关键词"
       autofocus
       data-search-input
@@ -57,7 +57,7 @@ var searchPageTmpl = template.Must(template.New("searchPage").Parse(`<section cl
   </div>
 </section>`))
 
-func (h *Handler) handleSearchAPI(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) handleSearchAPI(w http.ResponseWriter, r *http.Request, settings SiteSettings) {
 	if r.Method != http.MethodGet {
 		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -69,7 +69,7 @@ func (h *Handler) handleSearchAPI(w http.ResponseWriter, r *http.Request) {
 		page = 1
 	}
 	const perPage = 10
-	hits, total, err := h.search.Query(r.Context(), q, perPage, (page-1)*perPage)
+	hits, total, err := h.search.Query(r.Context(), q, perPage, (page-1)*perPage, requestShowMemos(r, settings))
 	if err != nil {
 		writeJSONError(w, http.StatusInternalServerError, "检索失败")
 		return
@@ -98,12 +98,13 @@ func (h *Handler) serveSearchPage(w http.ResponseWriter, r *http.Request, settin
 		page = 1
 	}
 	const perPage = 10
+	showMemos := requestShowMemos(r, settings)
 
 	var hits []search.Hit
 	var total int
 	if q != "" {
 		var err error
-		hits, total, err = h.search.Query(r.Context(), q, perPage, (page-1)*perPage)
+		hits, total, err = h.search.Query(r.Context(), q, perPage, (page-1)*perPage, showMemos)
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
@@ -127,6 +128,7 @@ func (h *Handler) serveSearchPage(w http.ResponseWriter, r *http.Request, settin
 		"TotalPages": totalPages,
 		"PrevURL":    prevURL,
 		"NextURL":    nextURL,
+		"ShowMemos":  showMemos,
 	})
 
 	h.renderPublicPage(w, r, pageShellData{

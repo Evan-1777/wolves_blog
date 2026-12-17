@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Asterisk, CodeXml, ExternalLink, Eye, FilePenLine, Heading2, LockKeyhole,
-  Minus, Moon, Plus, Quote, RotateCcw, Settings2, Sun, Text, Undo2, WrapText,
+  Minus, Moon, PenLine, Plus, Quote, RotateCcw, Settings2, Sun, Text, Undo2, WrapText,
 } from "lucide-react";
 import MarkdownCodeEditor, { type MarkdownEditorHandle } from "../admin/components/MarkdownCodeEditor";
 import { Landscape } from "../public/landscape";
@@ -12,6 +12,7 @@ import "../admin/admin.css";
 import "./studio.css";
 
 const editing = location.pathname.endsWith("/editor");
+const saveError = "保存失败，请重试";
 
 function useLocalForm<T>(key: string, read: () => T) {
   const [initial, setInitial] = useState(read);
@@ -29,7 +30,7 @@ function useLocalForm<T>(key: string, read: () => T) {
       setInitial(value);
       setMessage("已保存");
     } catch {
-      setMessage("保存失败，请重试");
+      setMessage(saveError);
     }
   }
   function revert() {
@@ -41,16 +42,28 @@ function useLocalForm<T>(key: string, read: () => T) {
 
 function Settings() {
   const { value, change, dirty, save, revert, message } = useLocalForm(settingsKey, readSettings);
-  const { scale, codeWrap } = value;
+  const { scale, codeWrap, showMemos } = value;
   const setScale = (scale: number) => change({ ...value, scale });
   return <main className="workspace display">
     <header className="row">
       <h1>站点设置</h1>
-      <a className="inline" href="/__demo/article">查看文章 <ExternalLink size={15}/></a>
+      <a className="inline" href="/__demo/blog">访客视图 <ExternalLink size={15}/></a>
     </header>
     <div className="options">
       <section>
-        <h2>阅读与显示</h2>
+        <h2>访客可见性</h2>
+        <div className="row line">
+          <label id="memos-label" htmlFor="memos"><PenLine size={18}/>向访客展示短记</label>
+          <button role="switch" id="memos" aria-checked={showMemos} aria-labelledby="memos-label"
+            onClick={()=>change({ ...value, showMemos: !showMemos })}><span/></button>
+        </div>
+        <div className="row reading-options">
+          <h2>阅读与显示</h2>
+          <button type="button" className="inline reset" disabled={scale===100 && codeWrap}
+            onClick={()=>change({ ...defaults, showMemos })}>
+            <RotateCcw size={15}/>恢复默认
+          </button>
+        </div>
         <div className="row caption">
           <label htmlFor="scale">前台页面缩放</label>
           <output htmlFor="scale">{scale}%</output>
@@ -67,21 +80,20 @@ function Settings() {
             onClick={()=>change({ ...value, codeWrap: !codeWrap })}><span/></button>
         </div>
         <div className="row save">
-          <div className="inline">
-            <button type="button" className="inline reset" disabled={!dirty} onClick={revert}>
-              <Undo2 size={15}/>取消修改
-            </button>
-            <button type="button" className="inline reset" disabled={scale===100 && codeWrap} onClick={()=>change(defaults)}>
-              <RotateCcw size={15}/>恢复默认
-            </button>
-          </div>
+          <button type="button" className="inline reset" disabled={!dirty} onClick={revert}>
+            <Undo2 size={15}/>取消修改
+          </button>
           <button type="button" className="primary" disabled={!dirty} onClick={save}>保存设置</button>
         </div>
-        <div role="status" className="feedback">{message}</div>
+        <div role="status" className={message === saveError ? "feedback error" : "feedback"}>{message}</div>
       </section>
       <section className="sample">
-        <h2>实时预览</h2>
+        <h2>访客预览</h2>
         <div className="paper">
+          <div className="sample-nav">
+            <strong>Wolves</strong>
+            <span>首页</span><span>博客</span>{showMemos && <span>短记</span>}<span>作品</span>
+          </div>
           <div style={{zoom: scale / 100}} data-wrap={codeWrap} className="prose specimen">
             <div className="row">
               <div className="inline"><Asterisk size={22}/>工程实践</div>

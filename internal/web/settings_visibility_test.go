@@ -40,7 +40,7 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 	if err := json.Unmarshal(getRec.Body.Bytes(), &got); err != nil || getRec.Code != http.StatusOK {
 		t.Fatalf("get settings failed: %d %v", getRec.Code, err)
 	}
-	if !got.CodeWrap || got.PageScale != 100 {
+	if !got.CodeWrap || got.PageScale != 100 || !got.ShowMemos {
 		t.Fatalf("unexpected defaults: %+v", got)
 	}
 
@@ -52,16 +52,16 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if !got.CodeWrap || got.PageScale != 100 || got.SiteSubtitle != "旧载荷" {
+	if !got.CodeWrap || got.PageScale != 100 || !got.ShowMemos || got.SiteSubtitle != "旧载荷" {
 		t.Fatalf("old payload did not preserve new fields: %+v", got)
 	}
 
 	// Explicit false/105 persists, and partial update preserves them.
-	rec = putSettingsPayload(t, h, cfg.LoginPath, ck, csrf, `{"codeWrap":false,"pageScale":105}`)
+	rec = putSettingsPayload(t, h, cfg.LoginPath, ck, csrf, `{"codeWrap":false,"pageScale":105,"showMemos":false}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("explicit update failed: %d %s", rec.Code, rec.Body.String())
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.CodeWrap || got.PageScale != 105 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.CodeWrap || got.PageScale != 105 || got.ShowMemos {
 		t.Fatalf("explicit update mismatch: err=%v %+v", err, got)
 	}
 	if got.SiteSubtitle != "旧载荷" || got.SiteTitle != "Wolves" {
@@ -72,7 +72,7 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("valid scale %d failed: %d %s", scale, rec.Code, rec.Body.String())
 		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.PageScale != scale || got.CodeWrap {
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.PageScale != scale || got.CodeWrap || got.ShowMemos {
 			t.Fatalf("valid scale %d response mismatch: err=%v %+v", scale, err, got)
 		}
 	}
@@ -80,7 +80,7 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("second partial update failed: %d %s", rec.Code, rec.Body.String())
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.CodeWrap || got.PageScale != 105 || got.SiteTitle != "Wolves Again" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.CodeWrap || got.PageScale != 105 || got.ShowMemos || got.SiteTitle != "Wolves Again" {
 		t.Fatalf("partial update overwrote reading fields: err=%v %+v", err, got)
 	}
 
@@ -92,6 +92,7 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 		`{"pageScale":125}`,
 		`{"pageScale":"105"}`,
 		`{"codeWrap":"false"}`,
+		`{"showMemos":"false"}`,
 	} {
 		bad := putSettingsPayload(t, h, cfg.LoginPath, ck, csrf, payload)
 		if bad.Code != http.StatusBadRequest {
@@ -99,7 +100,7 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 		}
 	}
 	dbSettings, err := GetSettings(context.Background(), st)
-	if err != nil || dbSettings.CodeWrap || dbSettings.PageScale != 105 || dbSettings.SiteTitle != "Wolves Again" {
+	if err != nil || dbSettings.CodeWrap || dbSettings.PageScale != 105 || dbSettings.ShowMemos || dbSettings.SiteTitle != "Wolves Again" {
 		t.Fatalf("invalid updates mutated settings: err=%v %+v", err, dbSettings)
 	}
 
@@ -128,6 +129,16 @@ func TestSettingsOptionalFieldsValidationAndSSRPresentation(t *testing.T) {
 	h.ServeHTTP(publicRec, httptest.NewRequest(http.MethodGet, "/", nil))
 	if !strings.Contains(publicRec.Body.String(), `data-wrap="true"`) || !strings.Contains(publicRec.Body.String(), `style="zoom: 1.00"`) {
 		t.Fatalf("public shell did not reflect restored defaults")
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.ShowMemos {
+		t.Fatalf("restoring display defaults re-enabled memos: err=%v %+v", err, got)
+	}
+	rec = putSettingsPayload(t, h, cfg.LoginPath, ck, csrf, `{"showMemos":true}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("re-enable memos failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || !got.ShowMemos || got.PageScale != 100 || !got.CodeWrap {
+		t.Fatalf("re-enable memos mismatch: err=%v %+v", err, got)
 	}
 }
 
